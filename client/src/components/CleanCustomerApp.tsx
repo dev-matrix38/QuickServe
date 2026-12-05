@@ -19,6 +19,7 @@ import { BrandLogo } from './BrandLogo';
 import { Capacitor } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
 import { reverseGeocodeGoogle } from '../utils/googleMapsService';
+import { useBackHandler } from '../utils/backStack';
 
 interface CleanCustomerAppProps {
   currentUser: CustomerUser;
@@ -94,6 +95,81 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
   // Meesho Photo 2 Filtering & Sorting State
   const [sortBy, setSortBy] = useState<'popular' | 'price_low' | 'price_high' | 'rating'>('popular');
   const [quickFilter, setQuickFilter] = useState<'all' | '15m' | 'top_rated' | 'under300'>('all');
+
+  // Ordered Navigation Step History (guarantees N-step forward = N back presses to unwind)
+  type NavSnapshot = {
+    activeTab: 'home' | 'orders' | 'profile';
+    selectedCategoryKey: string;
+    quickFilter: 'all' | '15m' | 'top_rated' | 'under300';
+    sortBy: 'popular' | 'price_low' | 'price_high' | 'rating';
+    searchQuery: string;
+  };
+  const [navHistory, setNavHistory] = useState<NavSnapshot[]>([]);
+
+  const navigateCustomer = (next: Partial<NavSnapshot>) => {
+    const nextTab = next.activeTab !== undefined ? next.activeTab : activeTab;
+    const nextCat = next.selectedCategoryKey !== undefined ? next.selectedCategoryKey : selectedCategoryKey;
+    const nextFilter = next.quickFilter !== undefined ? next.quickFilter : quickFilter;
+    const nextSort = next.sortBy !== undefined ? next.sortBy : sortBy;
+    const nextSearch = next.searchQuery !== undefined ? next.searchQuery : searchQuery;
+
+    if (
+      nextTab === activeTab &&
+      nextCat === selectedCategoryKey &&
+      nextFilter === quickFilter &&
+      nextSort === sortBy &&
+      nextSearch === searchQuery
+    ) {
+      return;
+    }
+
+    setNavHistory(prev => [
+      ...prev.slice(-19),
+      { activeTab, selectedCategoryKey, quickFilter, sortBy, searchQuery }
+    ]);
+
+    if (next.activeTab !== undefined) setActiveTab(next.activeTab);
+    if (next.selectedCategoryKey !== undefined) setSelectedCategoryKey(next.selectedCategoryKey);
+    if (next.quickFilter !== undefined) setQuickFilter(next.quickFilter);
+    if (next.sortBy !== undefined) setSortBy(next.sortBy);
+    if (next.searchQuery !== undefined) setSearchQuery(next.searchQuery);
+  };
+
+  const resetToRootHome = () => {
+    setNavHistory([]);
+    setActiveTab('home');
+    setSelectedCategoryKey('all');
+    setQuickFilter('all');
+    setSortBy('popular');
+    setSearchQuery('');
+  };
+
+  const popCustomerStep = () => {
+    if (navHistory.length > 0) {
+      const prevStep = navHistory[navHistory.length - 1];
+      setNavHistory(h => h.slice(0, -1));
+      setActiveTab(prevStep.activeTab);
+      setSelectedCategoryKey(prevStep.selectedCategoryKey);
+      setQuickFilter(prevStep.quickFilter);
+      setSortBy(prevStep.sortBy);
+      setSearchQuery(prevStep.searchQuery);
+      return;
+    }
+    resetToHomeFallback();
+  };
+
+  const resetToHomeFallback = () => {
+    if (searchQuery.trim()) {
+      setSearchQuery('');
+    } else if (quickFilter !== 'all' || sortBy !== 'popular') {
+      setQuickFilter('all');
+      setSortBy('popular');
+    } else if (selectedCategoryKey !== 'all') {
+      setSelectedCategoryKey('all');
+    } else if (activeTab !== 'home') {
+      setActiveTab('home');
+    }
+  };
   const [wishlist, setWishlist] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('quickserve_wishlist');
@@ -224,58 +300,22 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
     }
   }, [activeCityZone]);
 
-  // Hierarchical Android & In-App Back Navigation Flow
+  // Register customer navigation step history in global LIFO Back Stack
+  const hasActiveCustomerStep =
+    navHistory.length > 0 ||
+    searchQuery.trim() !== '' ||
+    quickFilter !== 'all' ||
+    sortBy !== 'popular' ||
+    selectedCategoryKey !== 'all' ||
+    activeTab !== 'home';
+
+  useBackHandler(hasActiveCustomerStep, popCustomerStep, 'customer-nav-history');
+
+  // Double-tap to exit protection when already at root Home screen
   useEffect(() => {
     let lastBackPressTime = 0;
 
-    const handleBack = (e: Event) => {
-      // 1. Modals first
-      if (selectedTrackingOrder) {
-        e.preventDefault();
-        setSelectedTrackingOrder(null);
-        return;
-      }
-      if (bookingService) {
-        e.preventDefault();
-        setBookingService(null);
-        return;
-      }
-      if (isLocationModalOpen) {
-        e.preventDefault();
-        setIsLocationModalOpen(false);
-        return;
-      }
-
-      // 2. Search query
-      if (searchQuery.trim()) {
-        e.preventDefault();
-        setSearchQuery('');
-        return;
-      }
-
-      // 3. Quick filter / sort
-      if (quickFilter !== 'all' || sortBy !== 'popular') {
-        e.preventDefault();
-        setQuickFilter('all');
-        setSortBy('popular');
-        return;
-      }
-
-      // 4. Specific category view
-      if (selectedCategoryKey !== 'all') {
-        e.preventDefault();
-        setSelectedCategoryKey('all');
-        return;
-      }
-
-      // 5. Active tab to Home
-      if (activeTab !== 'home') {
-        e.preventDefault();
-        setActiveTab('home');
-        return;
-      }
-
-      // 6. Double-tap to exit on root Home screen
+    const handleRootBack = (e: Event) => {
       const now = Date.now();
       if (now - lastBackPressTime > 2000) {
         lastBackPressTime = now;
@@ -285,18 +325,9 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
       }
     };
 
-    window.addEventListener('quickserve:back', handleBack);
-    return () => window.removeEventListener('quickserve:back', handleBack);
-  }, [
-    selectedTrackingOrder,
-    bookingService,
-    isLocationModalOpen,
-    searchQuery,
-    quickFilter,
-    sortBy,
-    selectedCategoryKey,
-    activeTab
-  ]);
+    window.addEventListener('quickserve:back', handleRootBack);
+    return () => window.removeEventListener('quickserve:back', handleRootBack);
+  }, []);
 
   // Active customer orders count & current active booking
   const myCleanPhone = (currentUser.phone || '').replace(/\D/g, '').slice(-10);
@@ -428,7 +459,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
               {searchQuery && (
                 <button
                   type="button"
-                  onClick={() => setSearchQuery('')}
+                  onClick={() => navigateCustomer({ searchQuery: '' })}
                   className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-pink-600 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -460,7 +491,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
 
             <button
               type="button"
-              onClick={() => setActiveTab('orders')}
+              onClick={() => navigateCustomer({ activeTab: 'orders' })}
               className={`relative p-2 rounded-xl border transition-colors cursor-pointer ${
                 activeTab === 'orders'
                   ? 'bg-pink-100 border-pink-300 text-pink-600'
@@ -478,7 +509,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
 
             <button
               type="button"
-              onClick={() => setActiveTab('profile')}
+              onClick={() => navigateCustomer({ activeTab: 'profile' })}
               className={`p-2 rounded-xl border transition-colors cursor-pointer ${
                 activeTab === 'profile'
                   ? 'bg-pink-100 border-pink-300 text-pink-600'
@@ -498,7 +529,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
             {/* Left: Brand Logo */}
             <button
               type="button"
-              onClick={() => { setActiveTab('home'); setSelectedCategoryKey('all'); setSearchQuery(''); }}
+              onClick={() => resetToRootHome()}
               className="focus:outline-none cursor-pointer pl-1 active:scale-95 transition-transform"
             >
               <BrandLogo size="md" />
@@ -507,7 +538,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
             {/* Right: Enlarged User Avatar & Account Profile */}
             <button
               type="button"
-              onClick={() => setActiveTab('profile')}
+              onClick={() => navigateCustomer({ activeTab: 'profile' })}
               className="flex items-center gap-2 text-right focus:outline-none cursor-pointer py-1 px-1.5 rounded-2xl hover:bg-slate-100 active:scale-95 transition-all"
             >
               <div className="flex flex-col items-end">
@@ -541,7 +572,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
             {searchQuery && (
               <button
                 type="button"
-                onClick={() => setSearchQuery('')}
+                onClick={() => navigateCustomer({ searchQuery: '' })}
                 className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-pink-600 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -649,7 +680,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                 {selectedCategoryKey !== 'all' && (
                   <button
                     type="button"
-                    onClick={() => setSelectedCategoryKey('all')}
+                    onClick={() => navigateCustomer({ selectedCategoryKey: 'all' })}
                     className="text-xs font-semibold text-pink-600 hover:text-pink-700 hover:underline shrink-0 cursor-pointer"
                   >
                     View All Categories
@@ -667,7 +698,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                     <button
                       key={cat.id}
                       type="button"
-                      onClick={() => setSelectedCategoryKey(isSelected ? 'all' : cat.id)}
+                      onClick={() => navigateCustomer({ selectedCategoryKey: isSelected ? 'all' : cat.id })}
                       className={`p-3.5 sm:p-4 rounded-2xl border text-center flex flex-col items-center justify-center transition-all duration-200 cursor-pointer group active:scale-95 ${
                         isSelected
                           ? 'bg-gradient-to-r from-pink-600 to-rose-600 border-pink-600 text-white shadow-md shadow-pink-500/25 -translate-y-0.5'
@@ -700,7 +731,8 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setSortBy(prev => prev === 'price_low' ? 'price_high' : prev === 'price_high' ? 'rating' : prev === 'rating' ? 'popular' : 'price_low');
+                    const nextSort = sortBy === 'price_low' ? 'price_high' : sortBy === 'price_high' ? 'rating' : sortBy === 'rating' ? 'popular' : 'price_low';
+                    navigateCustomer({ sortBy: nextSort });
                   }}
                   className="px-3 py-1.5 rounded-full border border-pink-200 bg-white hover:bg-pink-50 flex items-center gap-1.5 shrink-0 transition-all cursor-pointer shadow-2xs active:scale-95"
                 >
@@ -712,7 +744,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setQuickFilter(prev => prev === '15m' ? 'all' : '15m')}
+                  onClick={() => navigateCustomer({ quickFilter: quickFilter === '15m' ? 'all' : '15m' })}
                   className={`px-3 py-1.5 rounded-full border shrink-0 transition-all cursor-pointer active:scale-95 ${
                     quickFilter === '15m'
                       ? 'bg-gradient-to-r from-pink-600 to-rose-600 text-white border-pink-600 shadow-xs'
@@ -724,7 +756,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setQuickFilter(prev => prev === 'top_rated' ? 'all' : 'top_rated')}
+                  onClick={() => navigateCustomer({ quickFilter: quickFilter === 'top_rated' ? 'all' : 'top_rated' })}
                   className={`px-3 py-1.5 rounded-full border shrink-0 transition-all cursor-pointer active:scale-95 ${
                     quickFilter === 'top_rated'
                       ? 'bg-gradient-to-r from-pink-600 to-rose-600 text-white border-pink-600 shadow-xs'
@@ -736,7 +768,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setQuickFilter(prev => prev === 'under300' ? 'all' : 'under300')}
+                  onClick={() => navigateCustomer({ quickFilter: quickFilter === 'under300' ? 'all' : 'under300' })}
                   className={`px-3 py-1.5 rounded-full border shrink-0 transition-all cursor-pointer active:scale-95 ${
                     quickFilter === 'under300'
                       ? 'bg-gradient-to-r from-pink-600 to-rose-600 text-white border-pink-600 shadow-xs'
@@ -774,7 +806,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                   </p>
                   <button
                     type="button"
-                    onClick={() => { setSearchQuery(''); setSelectedCategoryKey('all'); setQuickFilter('all'); }}
+                    onClick={() => resetToRootHome()}
                     className="mt-4 px-4 py-2 text-xs bg-pink-50 text-pink-600 font-bold rounded-xl hover:bg-pink-100 transition-colors cursor-pointer"
                   >
                     Reset Search & Filters
@@ -924,25 +956,29 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
 
         {/* VIEW 2: MY ORDERS VIEW */}
         {activeTab === 'orders' && (
-          <CleanOrdersView
-            bookings={bookings}
-            customerPhone={currentUser.phone}
-            onRefresh={onRefreshBookings}
-            onNavigateHome={() => setActiveTab('home')}
-          />
+          <div className="animate-in fade-in slide-in-from-bottom-4 duration-200">
+            <CleanOrdersView
+              bookings={bookings}
+              customerPhone={currentUser.phone}
+              onRefresh={onRefreshBookings}
+              onNavigateHome={() => resetToRootHome()}
+            />
+          </div>
         )}
 
         {/* VIEW 3: PROFILE & SUPPORT VIEW */}
         {activeTab === 'profile' && (
-          <CleanProfileView
-            currentUser={currentUser}
-            activeCityZone={activeCityZone}
-            onLogout={onLogout}
-            onOpenLocationModal={() => setIsLocationModalOpen(true)}
-            onSwitchToPartnerPortal={() => onSwitchToPartnerPortal(false)}
-            onOpenAdminDesk={() => onSwitchToPartnerPortal(true)}
-            onNavigateHome={() => setActiveTab('home')}
-          />
+          <div className="animate-in fade-in slide-in-from-bottom-4 duration-200">
+            <CleanProfileView
+              currentUser={currentUser}
+              activeCityZone={activeCityZone}
+              onLogout={onLogout}
+              onOpenLocationModal={() => setIsLocationModalOpen(true)}
+              onSwitchToPartnerPortal={() => onSwitchToPartnerPortal(false)}
+              onOpenAdminDesk={() => onSwitchToPartnerPortal(true)}
+              onNavigateHome={() => resetToRootHome()}
+            />
+          </div>
         )}
 
       </main>
@@ -952,7 +988,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
         {/* Tab 1: Home */}
         <button
           type="button"
-          onClick={() => { setActiveTab('home'); setSelectedCategoryKey('all'); setSearchQuery(''); }}
+          onClick={() => resetToRootHome()}
           className={`flex-1 flex flex-col items-center justify-center h-full py-1 rounded-xl transition-all active:scale-90 cursor-pointer ${
             activeTab === 'home' && selectedCategoryKey === 'all'
               ? 'text-pink-600 font-extrabold bg-pink-50/80 shadow-2xs'
@@ -966,7 +1002,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
         {/* Tab 2: Categories */}
         <button
           type="button"
-          onClick={() => { setActiveTab('home'); setSelectedCategoryKey('cleaning'); }}
+          onClick={() => navigateCustomer({ activeTab: 'home', selectedCategoryKey: 'cleaning' })}
           className={`flex-1 flex flex-col items-center justify-center h-full py-1 rounded-xl transition-all active:scale-90 cursor-pointer ${
             activeTab === 'home' && selectedCategoryKey !== 'all'
               ? 'text-pink-600 font-extrabold bg-pink-50/80 shadow-2xs'
@@ -990,7 +1026,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
         {/* Tab 4: My Orders */}
         <button
           type="button"
-          onClick={() => setActiveTab('orders')}
+          onClick={() => navigateCustomer({ activeTab: 'orders' })}
           className={`flex-1 flex flex-col items-center justify-center h-full py-1 rounded-xl relative transition-all active:scale-90 cursor-pointer ${
             activeTab === 'orders'
               ? 'text-pink-600 font-extrabold bg-pink-50/80 shadow-2xs'
@@ -1011,7 +1047,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
         {/* Tab 5: Profile */}
         <button
           type="button"
-          onClick={() => setActiveTab('profile')}
+          onClick={() => navigateCustomer({ activeTab: 'profile' })}
           className={`flex-1 flex flex-col items-center justify-center h-full py-1 rounded-xl transition-all active:scale-90 cursor-pointer ${
             activeTab === 'profile'
               ? 'text-pink-600 font-extrabold bg-pink-50/80 shadow-2xs'
@@ -1042,7 +1078,6 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
           onClose={() => setBookingService(null)}
           onSuccess={handleBookingPlaced}
           onOpenLocationModal={() => {
-            setBookingService(null);
             setIsLocationModalOpen(true);
           }}
         />

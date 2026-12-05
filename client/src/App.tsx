@@ -7,13 +7,14 @@ import { AppSplashScreen } from './components/AppSplashScreen';
 import { InAppUpdateBanner } from './components/InAppUpdateBanner';
 import { OfflineScreen } from './components/OfflineScreen';
 import { CustomerUser, Booking, ServiceCategory } from './types';
-import { fetchCategories, fetchBookings, API_BASE } from './api';
+import { fetchCategories, fetchBookings, clearCustomerToken, API_BASE } from './api';
 import { App as CapacitorApp } from '@capacitor/app';
 
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { Capacitor } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
 import { reverseGeocodeGoogle } from './utils/googleMapsService';
+import { initBrowserPopstateSync, triggerBackNavigation, useBackHandler } from './utils/backStack';
 
 export function App() {
   const [showSplash, setShowSplash] = useState(true);
@@ -103,12 +104,13 @@ export function App() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [isLoadingData, setIsLoadingData] = useState(true);
 
-  // Load backend categories and bookings
-  const loadData = async () => {
+  // Load backend categories and customer-specific bookings
+  const loadData = async (userOverride?: CustomerUser | null) => {
+    const activeUser = userOverride !== undefined ? userOverride : currentUser;
     try {
       const [catsRes, bkRes] = await Promise.all([
         fetchCategories(true),
-        fetchBookings()
+        activeUser?.phone ? fetchBookings({ customer_phone: activeUser.phone }) : Promise.resolve([])
       ]);
       setCategories(catsRes.categories || []);
       setBookings(bkRes || []);
@@ -291,10 +293,13 @@ export function App() {
   const handleAuthSuccess = (user: CustomerUser) => {
     setCurrentUser(user);
     localStorage.setItem('quickserve_user', JSON.stringify(user));
+    loadData(user);
   };
 
   const handleLogout = () => {
     setCurrentUser(null);
+    setBookings([]);
+    clearCustomerToken();
     localStorage.removeItem('quickserve_user');
   };
 
@@ -306,25 +311,45 @@ export function App() {
     }
   };
 
-  // Capacitor Android Hardware Back Button Listener (Supports 3-button navigation < back)
+  // Register base appMode back handlers (child modals & tabs push above these in LIFO order)
+  useBackHandler(
+    appMode === 'admin',
+    () => {
+      if (typeof window !== 'undefined' && window.history?.pushState) {
+        window.history.pushState({}, '', '/');
+      }
+      setAppMode('customer');
+    },
+    'app-mode-admin'
+  );
+
+  useBackHandler(
+    appMode === 'partner',
+    () => {
+      if (typeof window !== 'undefined' && window.history?.pushState) {
+        window.history.pushState({}, '', '/');
+      }
+      setOpenAdminDirect(false);
+      setAppMode('customer');
+    },
+    'app-mode-partner'
+  );
+
+  // Capacitor Android Hardware Back Button + Browser Back Listener (Multi-Step LIFO Flow)
   useEffect(() => {
+    initBrowserPopstateSync();
     let backListener: any;
     const handleBackAction = () => {
-      if (appMode === 'admin') {
-        setAppMode('customer');
-        return;
-      }
-      if (appMode === 'partner') {
-        setAppMode('customer');
-        setOpenAdminDirect(false);
+      // 1. Pop deepest step/modal/sub-screen from LIFO stack first
+      if (triggerBackNavigation()) {
         return;
       }
 
-      // Dispatch custom back event so active views/modals can handle it hierarchically
+      // 2. Dispatch custom back event for root-level double-tap exit toast
       const backEvt = new CustomEvent('quickserve:back', { cancelable: true });
       const handled = !window.dispatchEvent(backEvt);
       if (handled) {
-        return; // Handled by modal, filter, or sub-tab
+        return;
       }
 
       try {
@@ -347,7 +372,7 @@ export function App() {
       if (backListener?.remove) backListener.remove();
       window.removeEventListener('hardwareBackButton', handleBackAction);
     };
-  }, [appMode]);
+  }, []);
 
   // Splash Screen
   if (showSplash) {

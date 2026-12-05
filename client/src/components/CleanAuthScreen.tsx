@@ -7,6 +7,7 @@ import {
   MessageCircle
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { useBackHandler } from '../utils/backStack';
 
 interface CleanAuthScreenProps {
   onSuccess: (user: CustomerUser) => void;
@@ -42,6 +43,17 @@ export const CleanAuthScreen: React.FC<CleanAuthScreenProps> = ({
   const [isSendingWhatsApp, setIsSendingWhatsApp] = useState(false);
   const [whatsAppOpened, setWhatsAppOpened] = useState(false);
   const [isAutomatedSent, setIsAutomatedSent] = useState(false);
+
+  // Back on OTP step smoothly returns to Phone step
+  useBackHandler(
+    step === 'otp',
+    () => {
+      setStep('phone');
+      setOtp(['', '', '', '']);
+      setErrorMessage('');
+    },
+    'auth-otp-step'
+  );
 
   const otpInputRefs = [
     useRef<HTMLInputElement>(null),

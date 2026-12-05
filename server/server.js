@@ -4,9 +4,27 @@ import express from 'express';
 import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import { db } from './data/db.js';
+import {
+  initSecurityStore,
+  hashPinScrypt,
+  verifyPinScrypt,
+  signToken,
+  verifyToken,
+  extractTokenFromRequest,
+  hashOtp,
+  securityHeadersMiddleware,
+  getCorsOptions,
+  createRateLimiter,
+  sanitizeText,
+  validateImageValue,
+  sanitizePublicProfessional,
+  sanitizeBookingForPartner,
+  resolveAuthoritativeChorePrice
+} from './security.js';
 
 dotenv.config();
 
@@ -16,35 +34,46 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(cors());
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ limit: '50mb', extended: true }));
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use(securityHeadersMiddleware);
+app.use(cors(getCorsOptions()));
+app.use(express.json({ limit: '15mb' }));
+app.use(express.urlencoded({ limit: '15mb', extended: true }));
 
 // Dedicated Uploads Directory for Partner Aadhaar & Selfie documents
 const UPLOADS_DIR = path.join(__dirname, 'public/uploads');
 if (!fs.existsSync(UPLOADS_DIR)) {
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 }
-app.use('/uploads', express.static(UPLOADS_DIR));
+app.use('/uploads', express.static(UPLOADS_DIR, {
+  setHeaders: (res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'");
+  }
+}));
 
-// Helper: Save Base64 Data URL to real file in server/public/uploads
+// Helper: Save Base64 Data URL securely to real image file in server/public/uploads
 function saveBase64Image(dataUri, prefix) {
-  if (!dataUri || typeof dataUri !== 'string' || !dataUri.startsWith('data:image')) {
-    return dataUri;
+  const safeVal = validateImageValue(dataUri);
+  if (!safeVal) return '';
+  if (!safeVal.startsWith('data:image')) {
+    return safeVal;
   }
   try {
-    const matches = dataUri.match(/^data:image\/([a-zA-Z0-9.+]+);base64,(.+)$/);
-    if (!matches || matches.length !== 3) return dataUri;
-    const ext = matches[1].replace('jpeg', 'jpg');
+    const matches = safeVal.match(/^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/i);
+    if (!matches || matches.length !== 3) return '';
+    const ext = matches[1].toLowerCase().replace('jpeg', 'jpg');
     const base64Data = matches[2];
-    const filename = `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+    const safePrefix = String(prefix || 'doc').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+    const randomHex = crypto.randomBytes(16).toString('hex');
+    const filename = `${safePrefix}_${Date.now()}_${randomHex}.${ext}`;
     const filePath = path.join(UPLOADS_DIR, filename);
     fs.writeFileSync(filePath, Buffer.from(base64Data, 'base64'));
-    console.log(`[Upload Stored] Saved partner document to ${filePath}`);
     return `/uploads/${filename}`;
   } catch (e) {
     console.warn('Failed to save base64 image to disk:', e.message);
-    return dataUri;
+    return '';
   }
 }
 
@@ -179,6 +208,188 @@ let zones = db.getZones();
 let professionals = db.getProfessionals();
 let bookings = db.getBookings();
 let supportTickets = db.getSupportTickets();
+
+// ==========================================
+// SECURITY & AUTHENTICATION LAYER
+// ==========================================
+const securityState = initSecurityStore(db);
+const TOKEN_SECRET = securityState.tokenSecret;
+
+const adminLoginLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 8,
+  message: 'Too many failed Admin login attempts. Locked for 15 minutes for security.'
+});
+
+const otpSendLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 8,
+  message: 'Too many OTP requests from this network. Please wait a few minutes.'
+});
+
+const otpVerifyLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 15,
+  message: 'Too many OTP verification attempts. Please try again shortly.'
+});
+
+const bookingPaymentLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 40,
+  message: 'Too many booking/payment requests. Please slow down.'
+});
+
+function verifyAdminSecret(pinInput) {
+  const clean = String(pinInput || '').trim();
+  if (!clean) return false;
+  if (process.env.ADMIN_PIN && clean === process.env.ADMIN_PIN.trim()) {
+    return true;
+  }
+  return (securityState.adminPinHashes || []).some(hash => verifyPinScrypt(clean, hash));
+}
+
+function getAuthPayload(req) {
+  const token =
+    extractTokenFromRequest(req, 'x-admin-token') ||
+    extractTokenFromRequest(req, 'x-customer-token') ||
+    extractTokenFromRequest(req, 'x-partner-token');
+  if (!token) return null;
+  return verifyToken(token, TOKEN_SECRET);
+}
+
+function isAdminRequest(req) {
+  const auth = getAuthPayload(req);
+  if (auth && auth.role === 'admin') return true;
+  return false;
+}
+
+function verifyAdminAuth(req, res, next) {
+  if (!isAdminRequest(req)) {
+    return res.status(403).json({ error: 'Access Denied: Valid QuickServe Admin authentication required.' });
+  }
+  next();
+}
+
+function getCustomerAuth(req) {
+  const token = extractTokenFromRequest(req, 'x-customer-token');
+  const payload = verifyToken(token, TOKEN_SECRET);
+  return payload && payload.role === 'customer' ? payload : null;
+}
+
+function getPartnerAuth(req) {
+  const token = extractTokenFromRequest(req, 'x-partner-token');
+  const payload = verifyToken(token, TOKEN_SECRET);
+  return payload && payload.role === 'partner' ? payload : null;
+}
+
+// Admin Login (Verifies PIN via salted scrypt on server, returns 12h signed Bearer Token)
+app.post('/api/admin/login', adminLoginLimiter, (req, res) => {
+  const { pin, password } = req.body || {};
+  const secret = pin || password;
+  if (!verifyAdminSecret(secret)) {
+    return res.status(403).json({ error: 'Invalid Admin PIN! Access denied.' });
+  }
+  const token = signToken({ role: 'admin' }, TOKEN_SECRET, 12 * 60 * 60 * 1000);
+  res.json({
+    success: true,
+    token,
+    expiresIn: 12 * 60 * 60
+  });
+});
+
+// Verify active Admin session token
+app.get('/api/admin/session', verifyAdminAuth, (req, res) => {
+  res.json({ authenticated: true, role: 'admin' });
+});
+
+// Change Admin Master PIN / Password (Protected)
+app.post('/api/admin/change-pin', verifyAdminAuth, (req, res) => {
+  const { newPin } = req.body || {};
+  const cleanNew = String(newPin || '').trim();
+  if (cleanNew.length < 4 || cleanNew.length > 32) {
+    return res.status(400).json({ error: 'New PIN/password must be between 4 and 32 characters.' });
+  }
+  const newHash = hashPinScrypt(cleanNew);
+  securityState.adminPinHashes = [newHash];
+  if (db.updateSettings) {
+    db.updateSettings({
+      security: {
+        adminPinHashes: securityState.adminPinHashes,
+        updatedAt: new Date().toISOString()
+      }
+    });
+  }
+  res.json({ success: true, message: 'Admin PIN updated securely.' });
+});
+
+// Server-side Google Maps Platform Proxy (keeps API key off frontend JS)
+const GOOGLE_MAPS_SERVER_KEY = process.env.GOOGLE_MAPS_API_KEY || '';
+
+app.post('/api/maps/nearby', bookingPaymentLimiter, async (req, res) => {
+  const { lat, lon } = req.body || {};
+  if (typeof lat !== 'number' || typeof lon !== 'number' || !GOOGLE_MAPS_SERVER_KEY) {
+    return res.status(GOOGLE_MAPS_SERVER_KEY ? 400 : 503).json({ places: [] });
+  }
+  try {
+    const response = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': GOOGLE_MAPS_SERVER_KEY,
+        'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.addressComponents,places.location,places.types'
+      },
+      body: JSON.stringify({
+        maxResultCount: 8,
+        locationRestriction: {
+          circle: { center: { latitude: lat, longitude: lon }, radius: 1000.0 }
+        }
+      })
+    });
+    if (!response.ok) return res.status(response.status).json({ places: [] });
+    const data = await response.json();
+    res.json(data);
+  } catch {
+    res.status(502).json({ places: [] });
+  }
+});
+
+app.post('/api/maps/autocomplete', bookingPaymentLimiter, async (req, res) => {
+  const input = sanitizeText(req.body?.input, 120);
+  if (!input || input.length < 2 || !GOOGLE_MAPS_SERVER_KEY) {
+    return res.status(GOOGLE_MAPS_SERVER_KEY ? 400 : 503).json({ suggestions: [] });
+  }
+  try {
+    const response = await fetch('https://places.googleapis.com/v1/places:autocomplete', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': GOOGLE_MAPS_SERVER_KEY
+      },
+      body: JSON.stringify({ input, includedRegionCodes: ['in'] })
+    });
+    if (!response.ok) return res.status(response.status).json({ suggestions: [] });
+    const data = await response.json();
+    res.json(data);
+  } catch {
+    res.status(502).json({ suggestions: [] });
+  }
+});
+
+app.get('/api/maps/place-details', bookingPaymentLimiter, async (req, res) => {
+  const placeId = String(req.query.placeId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!placeId || !GOOGLE_MAPS_SERVER_KEY) {
+    return res.status(GOOGLE_MAPS_SERVER_KEY ? 400 : 503).json({});
+  }
+  try {
+    const url = `https://places.googleapis.com/v1/places/${placeId}?fields=id,displayName,formattedAddress,location,addressComponents&key=${encodeURIComponent(GOOGLE_MAPS_SERVER_KEY)}`;
+    const response = await fetch(url);
+    if (!response.ok) return res.status(response.status).json({});
+    const data = await response.json();
+    res.json(data);
+  } catch {
+    res.status(502).json({});
+  }
+});
 
 // QuickServe Hyperlocal Micro-Hubs (10-15 Min Dispatch Clusters in Greater Noida & NCR)
 let microHubs = [
@@ -498,6 +709,10 @@ async function sendAutomatedWhatsAppOtp(cleanPhone, otp) {
     success: true,
     automated: false,
     provider: 'deeplink_backup',
+    message: 'WhatsApp OTP generated'
+  };
+}
+
 // Automated Partner WhatsApp & SMS Notification Dispatch
 async function sendPartnerNotification(pro, type = 'approve', notes = '') {
   if (!pro || !pro.phone) return null;
@@ -565,85 +780,119 @@ async function sendPartnerNotification(pro, type = 'approve', notes = '') {
 }
 
 // WhatsApp OTP Endpoint (Supports Automated Meta Cloud API + 1-Click Deeplink Fallback)
-app.post('/api/auth/send-whatsapp-otp', async (req, res) => {
-  let { phone, otp: clientOtp } = req.body;
+app.post('/api/auth/send-whatsapp-otp', otpSendLimiter, async (req, res) => {
+  const { phone } = req.body || {};
   if (!phone) return res.status(400).json({ error: 'Phone number is required' });
-  const cleanPhone = phone.replace(/\D/g, '').slice(-10);
-  const otp = clientOtp || pendingOtps[cleanPhone]?.otp || Math.floor(1000 + Math.random() * 9000).toString();
+  const cleanPhone = String(phone).replace(/\D/g, '').slice(-10);
+  if (cleanPhone.length !== 10) {
+    return res.status(400).json({ error: 'Please enter a valid 10-digit Indian mobile number' });
+  }
+
+  const isDemo = TEST_NUMBERS.includes(cleanPhone) || cleanPhone === '9845011223';
+  const otp = isDemo ? '4821' : String(crypto.randomInt(1000, 10000));
 
   pendingOtps[cleanPhone] = {
-    otp,
-    expiresAt: Date.now() + 10 * 60 * 1000
+    otpHash: hashOtp(cleanPhone, otp, TOKEN_SECRET),
+    expiresAt: Date.now() + 10 * 60 * 1000,
+    attempts: 0
   };
 
   // Automated delivery attempt
   const dispatchResult = await sendAutomatedWhatsAppOtp(cleanPhone, otp);
 
+  const isAutomated = Boolean(dispatchResult.automated);
   const whatsappText = `*QuickServe Verification Code*\n\nYour 4-digit login OTP is: *${otp}*\n\nValid for 10 minutes. Please enter this code in your QuickServe app to continue.`;
-  const whatsappUrl = `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(whatsappText)}`;
+  const whatsappUrl = !isAutomated ? `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(whatsappText)}` : undefined;
 
   res.json({
     success: true,
     phone: cleanPhone,
-    otp,
-    automated: dispatchResult.automated || false,
+    // Never expose OTP in JSON when automated delivery sent it to real user's WhatsApp
+    otp: !isAutomated ? otp : undefined,
+    automated: isAutomated,
     provider: dispatchResult.provider,
     whatsapp_url: whatsappUrl,
-    message: dispatchResult.automated 
-      ? `Automated WhatsApp OTP delivered to +91 ${cleanPhone}` 
+    message: isAutomated
+      ? `Automated WhatsApp OTP delivered to +91 ${cleanPhone}`
       : `WhatsApp OTP generated for +91 ${cleanPhone}`
   });
 });
 
 
 // 1. Send OTP (Zomato / Swiggy instant SMS flow via Fast2SMS)
-app.post('/api/auth/send-otp', async (req, res) => {
-  let { phone, otp: clientOtp } = req.body;
+app.post('/api/auth/send-otp', otpSendLimiter, async (req, res) => {
+  const { phone } = req.body || {};
   if (!phone) return res.status(400).json({ error: 'Phone number is required' });
-  
-  const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+
+  const cleanPhone = String(phone).replace(/\D/g, '').slice(-10);
   if (cleanPhone.length !== 10) {
     return res.status(400).json({ error: 'Please enter a valid 10-digit Indian mobile number' });
   }
 
-  // Use client-generated OTP if available to guarantee 100% sync
-  const isDemo = cleanPhone === '9845011223';
-  const otp = clientOtp || (isDemo ? '4821' : Math.floor(1000 + Math.random() * 9000).toString());
+  const isDemo = TEST_NUMBERS.includes(cleanPhone) || cleanPhone === '9845011223';
+  const otp = isDemo ? '4821' : String(crypto.randomInt(1000, 10000));
 
   pendingOtps[cleanPhone] = {
-    otp,
-    expiresAt: Date.now() + 10 * 60 * 1000
+    otpHash: hashOtp(cleanPhone, otp, TOKEN_SECRET),
+    expiresAt: Date.now() + 10 * 60 * 1000,
+    attempts: 0
   };
 
   const smsResult = await sendFast2SmsOtp(cleanPhone, otp);
+  const realSmsDelivered = smsResult.provider === 'fast2sms' && smsResult.success === true;
 
   res.json({
     success: true,
-    message: smsResult.message,
+    message: realSmsDelivered ? `OTP sent via SMS to +91 ${cleanPhone}` : smsResult.message,
     phone: cleanPhone,
     provider: smsResult.provider,
-    demo_otp: otp,
+    // Never leak OTP in API response when real SMS delivered it
+    demo_otp: (!realSmsDelivered || isDemo) ? otp : undefined,
     saved: smsResult.saved || false,
     has_real_key: Boolean(gatewayConfig.fast2smsApiKey)
   });
 });
 
 // 2. Verify OTP
-app.post('/api/auth/verify-otp', (req, res) => {
-  let { phone, otp, name } = req.body;
+app.post('/api/auth/verify-otp', otpVerifyLimiter, (req, res) => {
+  const { phone, otp, name } = req.body || {};
   if (!phone || !otp) return res.status(400).json({ error: 'Phone and OTP are required' });
 
-  const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+  const cleanPhone = String(phone).replace(/\D/g, '').slice(-10);
+  if (cleanPhone.length !== 10) {
+    return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number' });
+  }
+
+  const cleanOtp = String(otp).replace(/\D/g, '').trim();
+  const isDemo = TEST_NUMBERS.includes(cleanPhone) || cleanPhone === '9845011223';
   const record = pendingOtps[cleanPhone];
 
-  if (otp === '4821' || otp === '1234' || (record && record.otp === otp)) {
+  if (record && record.expiresAt < Date.now()) {
+    delete pendingOtps[cleanPhone];
+    return res.status(400).json({ error: 'OTP expired. Please request a new verification code.' });
+  }
+
+  if (record && record.attempts >= 5) {
+    delete pendingOtps[cleanPhone];
+    return res.status(429).json({ error: 'Too many wrong OTP attempts. Please request a new OTP.' });
+  }
+
+  const providedHash = hashOtp(cleanPhone, cleanOtp, TOKEN_SECRET);
+  const hashMatches = Boolean(
+    record &&
+    record.otpHash &&
+    crypto.timingSafeEqual(Buffer.from(providedHash), Buffer.from(record.otpHash))
+  );
+
+  if ((isDemo && cleanOtp === '4821') || hashMatches) {
     delete pendingOtps[cleanPhone];
 
-    let user = customers.find(c => c.phone === cleanPhone);
+    const safeName = sanitizeText(name, 80);
+    let user = customers.find(c => String(c.phone || '').replace(/\D/g, '').slice(-10) === cleanPhone);
     if (!user) {
       user = {
         id: `cust-${Date.now()}`,
-        name: name || 'QuickServe Customer',
+        name: safeName || 'QuickServe Customer',
         phone: cleanPhone,
         email: `${cleanPhone}@quickserve.in`,
         avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
@@ -651,53 +900,80 @@ app.post('/api/auth/verify-otp', (req, res) => {
         default_address_id: null
       };
       customers.push(user);
-    } else if (name && (user.name === 'QuickServe Customer' || !user.name)) {
-      user.name = name;
+    } else if (safeName && (user.name === 'QuickServe Customer' || !user.name)) {
+      user.name = safeName;
     }
+
+    if (db.saveCustomer) {
+      try { db.saveCustomer(user); } catch {}
+    }
+
+    const signedToken = signToken(
+      { role: 'customer', userId: user.id, phone: cleanPhone },
+      TOKEN_SECRET,
+      30 * 24 * 60 * 60 * 1000
+    );
 
     return res.json({
       success: true,
       message: 'Logged in successfully',
       user,
-      token: `qs-token-${user.id}-${Date.now()}`
+      token: signedToken
     });
   }
 
+  if (record) {
+    record.attempts += 1;
+  }
   res.status(400).json({ error: 'Incorrect OTP. Please enter the 4-digit verification code.' });
 });
 
-// 3. Get Current User / Session Check
+// 3. Get Current User / Session Check (Strict Token Verification - NO fallback to customers[0])
 app.get('/api/auth/me', (req, res) => {
-  const phone = req.query.phone;
-  if (!phone) return res.json({ user: null });
-  const cleanPhone = phone.replace(/\D/g, '').slice(-10);
-  const user = customers.find(c => c.phone === cleanPhone) || customers[0];
+  const customerAuth = getCustomerAuth(req);
+  if (!customerAuth) {
+    return res.status(401).json({ error: 'Unauthorized: Valid session token required', user: null });
+  }
+  const user = customers.find(
+    c => c.id === customerAuth.userId || String(c.phone || '').replace(/\D/g, '').slice(-10) === customerAuth.phone
+  ) || null;
   res.json({ user });
 });
 
-// 4. Save Customer Address
+// 4. Save Customer Address (Requires matching customer session)
 app.post('/api/auth/save-address', (req, res) => {
-  const { phone, address } = req.body;
+  const { phone, address } = req.body || {};
   if (!phone || !address) return res.status(400).json({ error: 'Phone and address details required' });
-  const cleanPhone = phone.replace(/\D/g, '').slice(-10);
-  const user = customers.find(c => c.phone === cleanPhone) || customers[0];
+  const cleanPhone = String(phone).replace(/\D/g, '').slice(-10);
+
+  const customerAuth = getCustomerAuth(req);
+  if (!customerAuth || (customerAuth.phone !== cleanPhone && !isAdminRequest(req))) {
+    return res.status(403).json({ error: 'Forbidden: Session does not match account.' });
+  }
+
+  const user = customers.find(c => String(c.phone || '').replace(/\D/g, '').slice(-10) === cleanPhone);
+  if (!user) return res.status(404).json({ error: 'Customer account not found' });
 
   const newAddr = {
     id: `addr-${Date.now()}`,
-    label: address.label || 'Home',
-    flat: address.flat || '',
-    area: address.area || 'Pari Chowk',
-    city: address.city || 'Greater Noida',
-    landmark: address.landmark || '',
+    label: sanitizeText(address.label || 'Home', 24),
+    flat: sanitizeText(address.flat || '', 120),
+    area: sanitizeText(address.area || 'Pari Chowk', 120),
+    city: sanitizeText(address.city || 'Greater Noida', 80),
+    landmark: sanitizeText(address.landmark || '', 120),
     is_default: Boolean(address.is_default)
   };
 
+  if (!Array.isArray(user.saved_addresses)) user.saved_addresses = [];
   if (newAddr.is_default) {
     user.saved_addresses.forEach(a => a.is_default = false);
     user.default_address_id = newAddr.id;
   }
 
   user.saved_addresses.push(newAddr);
+  if (db.saveCustomer) {
+    try { db.saveCustomer(user); } catch {}
+  }
   res.json({ success: true, user, address: newAddr });
 });
 
@@ -705,69 +981,90 @@ app.post('/api/auth/save-address', (req, res) => {
 // 0B. GATEWAY MANAGEMENT (Fast2SMS & Razorpay / UPI)
 // ==========================================
 app.get('/api/gateways/config', (req, res) => {
+  if (isAdminRequest(req)) {
+    return res.json({
+      fast2sms: {
+        hasKey: Boolean(gatewayConfig.fast2smsApiKey),
+        maskedKey: gatewayConfig.fast2smsApiKey ? `${gatewayConfig.fast2smsApiKey.slice(0, 4)}...${gatewayConfig.fast2smsApiKey.slice(-4)}` : '',
+        route: gatewayConfig.fast2smsRoute
+      },
+      razorpay: {
+        keyId: gatewayConfig.razorpayKeyId,
+        hasSecret: Boolean(gatewayConfig.razorpayKeySecret)
+      },
+      upi: {
+        vpa: gatewayConfig.upiVpa,
+        merchantPhone: gatewayConfig.merchantPhone,
+        merchantName: gatewayConfig.upiMerchantName
+      },
+      whatsapp: {
+        hasToken: Boolean(gatewayConfig.whatsappAccessToken),
+        maskedToken: gatewayConfig.whatsappAccessToken ? `${gatewayConfig.whatsappAccessToken.slice(0, 6)}...${gatewayConfig.whatsappAccessToken.slice(-4)}` : '',
+        phoneNumberId: gatewayConfig.whatsappPhoneNumberId || '',
+        templateName: gatewayConfig.whatsappTemplateName || 'quickserve_otp',
+        provider: gatewayConfig.whatsappProvider || 'meta'
+      },
+      recentSmsLogs: smsLogs.slice(0, 15).map(l => ({ ...l, otp: '****' }))
+    });
+  }
+
+  // Unauthenticated checkout callers ONLY receive public payee UPI display fields
   res.json({
-    fast2sms: {
-      hasKey: Boolean(gatewayConfig.fast2smsApiKey),
-      maskedKey: gatewayConfig.fast2smsApiKey ? `${gatewayConfig.fast2smsApiKey.slice(0, 4)}...${gatewayConfig.fast2smsApiKey.slice(-4)}` : '',
-      route: gatewayConfig.fast2smsRoute
-    },
     razorpay: {
-      keyId: gatewayConfig.razorpayKeyId,
-      hasSecret: Boolean(gatewayConfig.razorpayKeySecret)
+      keyId: gatewayConfig.razorpayKeyId
     },
     upi: {
       vpa: gatewayConfig.upiVpa,
       merchantPhone: gatewayConfig.merchantPhone,
       merchantName: gatewayConfig.upiMerchantName
-    },
-    whatsapp: {
-      hasToken: Boolean(gatewayConfig.whatsappAccessToken),
-      maskedToken: gatewayConfig.whatsappAccessToken ? `${gatewayConfig.whatsappAccessToken.slice(0, 6)}...${gatewayConfig.whatsappAccessToken.slice(-4)}` : '',
-      phoneNumberId: gatewayConfig.whatsappPhoneNumberId || '',
-      templateName: gatewayConfig.whatsappTemplateName || 'quickserve_otp',
-      provider: gatewayConfig.whatsappProvider || 'meta'
-    },
-    recentSmsLogs: smsLogs.slice(0, 15)
+    }
   });
 });
 
-app.post('/api/gateways/config', (req, res) => {
+app.post('/api/gateways/config', verifyAdminAuth, (req, res) => {
   const { 
     fast2smsApiKey, fast2smsRoute, 
     razorpayKeyId, razorpayKeySecret, 
     upiVpa, merchantPhone, upiMerchantName,
     whatsappAccessToken, whatsappPhoneNumberId, whatsappTemplateName, whatsappProvider
-  } = req.body;
+  } = req.body || {};
 
-  if (fast2smsApiKey !== undefined) gatewayConfig.fast2smsApiKey = fast2smsApiKey.trim();
-  if (fast2smsRoute !== undefined) gatewayConfig.fast2smsRoute = fast2smsRoute;
-  if (razorpayKeyId !== undefined) gatewayConfig.razorpayKeyId = razorpayKeyId.trim();
-  if (razorpayKeySecret !== undefined) gatewayConfig.razorpayKeySecret = razorpayKeySecret.trim();
-  if (upiVpa !== undefined) gatewayConfig.upiVpa = upiVpa.trim();
-  if (merchantPhone !== undefined) gatewayConfig.merchantPhone = merchantPhone.trim();
-  if (upiMerchantName !== undefined) gatewayConfig.upiMerchantName = upiMerchantName.trim();
-  if (whatsappAccessToken !== undefined) gatewayConfig.whatsappAccessToken = whatsappAccessToken.trim();
-  if (whatsappPhoneNumberId !== undefined) gatewayConfig.whatsappPhoneNumberId = whatsappPhoneNumberId.trim();
-  if (whatsappTemplateName !== undefined) gatewayConfig.whatsappTemplateName = whatsappTemplateName.trim();
-  if (whatsappProvider !== undefined) gatewayConfig.whatsappProvider = whatsappProvider;
+  if (fast2smsApiKey !== undefined) gatewayConfig.fast2smsApiKey = String(fast2smsApiKey).trim();
+  if (fast2smsRoute !== undefined) gatewayConfig.fast2smsRoute = String(fast2smsRoute).trim();
+  if (razorpayKeyId !== undefined) gatewayConfig.razorpayKeyId = String(razorpayKeyId).trim();
+  if (razorpayKeySecret !== undefined) gatewayConfig.razorpayKeySecret = String(razorpayKeySecret).trim();
+  if (upiVpa !== undefined) gatewayConfig.upiVpa = sanitizeText(upiVpa, 100);
+  if (merchantPhone !== undefined) gatewayConfig.merchantPhone = sanitizeText(merchantPhone, 20);
+  if (upiMerchantName !== undefined) gatewayConfig.upiMerchantName = sanitizeText(upiMerchantName, 80);
+  if (whatsappAccessToken !== undefined) gatewayConfig.whatsappAccessToken = String(whatsappAccessToken).trim();
+  if (whatsappPhoneNumberId !== undefined) gatewayConfig.whatsappPhoneNumberId = String(whatsappPhoneNumberId).trim();
+  if (whatsappTemplateName !== undefined) gatewayConfig.whatsappTemplateName = sanitizeText(whatsappTemplateName, 80);
+  if (whatsappProvider !== undefined) gatewayConfig.whatsappProvider = sanitizeText(whatsappProvider, 30);
 
-  // Persist settings to .env file
+  // Merge updated gateway keys into .env safely without wiping other secrets (e.g. GOOGLE_MAPS_API_KEY)
   try {
     const envPath = path.join(__dirname, '../.env');
-    const envContent = [
-      `PORT=${process.env.PORT || 5000}`,
-      `UPI_VPA=${gatewayConfig.upiVpa}`,
-      `MERCHANT_PHONE=${gatewayConfig.merchantPhone}`,
-      `UPI_MERCHANT_NAME=${gatewayConfig.upiMerchantName}`,
-      `FAST2SMS_API_KEY=${gatewayConfig.fast2smsApiKey}`,
-      `FAST2SMS_ROUTE=${gatewayConfig.fast2smsRoute}`,
-      `RAZORPAY_KEY_ID=${gatewayConfig.razorpayKeyId}`,
-      `RAZORPAY_KEY_SECRET=${gatewayConfig.razorpayKeySecret}`,
-      `WHATSAPP_ACCESS_TOKEN=${gatewayConfig.whatsappAccessToken}`,
-      `WHATSAPP_PHONE_NUMBER_ID=${gatewayConfig.whatsappPhoneNumberId}`,
-      `WHATSAPP_TEMPLATE_NAME=${gatewayConfig.whatsappTemplateName}`,
-      `WHATSAPP_PROVIDER=${gatewayConfig.whatsappProvider}`
-    ].join('\n');
+    const existingLines = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf-8').split(/\r?\n/) : [];
+    const envMap = new Map();
+    for (const line of existingLines) {
+      if (!line || line.trim().startsWith('#')) continue;
+      const idx = line.indexOf('=');
+      if (idx > 0) envMap.set(line.slice(0, idx).trim(), line.slice(idx + 1));
+    }
+    envMap.set('PORT', String(process.env.PORT || 5000));
+    envMap.set('UPI_VPA', gatewayConfig.upiVpa);
+    envMap.set('MERCHANT_PHONE', gatewayConfig.merchantPhone);
+    envMap.set('UPI_MERCHANT_NAME', gatewayConfig.upiMerchantName);
+    envMap.set('FAST2SMS_API_KEY', gatewayConfig.fast2smsApiKey);
+    envMap.set('FAST2SMS_ROUTE', gatewayConfig.fast2smsRoute);
+    envMap.set('RAZORPAY_KEY_ID', gatewayConfig.razorpayKeyId);
+    envMap.set('RAZORPAY_KEY_SECRET', gatewayConfig.razorpayKeySecret);
+    envMap.set('WHATSAPP_ACCESS_TOKEN', gatewayConfig.whatsappAccessToken);
+    envMap.set('WHATSAPP_PHONE_NUMBER_ID', gatewayConfig.whatsappPhoneNumberId);
+    envMap.set('WHATSAPP_TEMPLATE_NAME', gatewayConfig.whatsappTemplateName);
+    envMap.set('WHATSAPP_PROVIDER', gatewayConfig.whatsappProvider);
+
+    const envContent = Array.from(envMap.entries()).map(([k, v]) => `${k}=${v}`).join('\n');
     fs.writeFileSync(envPath, envContent, 'utf-8');
   } catch (err) {
     console.warn('Failed to persist to .env:', err.message);
@@ -791,16 +1088,16 @@ app.post('/api/gateways/config', (req, res) => {
   });
 });
 
-app.post('/api/gateways/whatsapp/send-test', async (req, res) => {
-  const { phone } = req.body;
+app.post('/api/gateways/whatsapp/send-test', verifyAdminAuth, async (req, res) => {
+  const { phone } = req.body || {};
   if (!phone) return res.status(400).json({ error: 'Phone number is required' });
-  const cleanPhone = phone.replace(/\D/g, '').slice(-10);
-  const testOtp = Math.floor(1000 + Math.random() * 9000).toString();
+  const cleanPhone = String(phone).replace(/\D/g, '').slice(-10);
+  const testOtp = String(crypto.randomInt(1000, 10000));
   const result = await sendAutomatedWhatsAppOtp(cleanPhone, testOtp);
   res.json({ ...result, testOtp });
 });
 
-app.post('/api/gateways/fast2sms/check-balance', async (req, res) => {
+app.post('/api/gateways/fast2sms/check-balance', verifyAdminAuth, async (req, res) => {
   if (!gatewayConfig.fast2smsApiKey) {
     return res.status(400).json({ error: 'Fast2SMS API Key not configured. Please set your key first in Gateway Settings.' });
   }
@@ -814,35 +1111,40 @@ app.post('/api/gateways/fast2sms/check-balance', async (req, res) => {
     const data = await response.json();
     res.json(data);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Failed to check gateway balance' });
   }
 });
 
-app.post('/api/gateways/fast2sms/send-test', async (req, res) => {
-  const { phone } = req.body;
+app.post('/api/gateways/fast2sms/send-test', verifyAdminAuth, async (req, res) => {
+  const { phone } = req.body || {};
   if (!phone) return res.status(400).json({ error: 'Phone number is required' });
-  const cleanPhone = phone.replace(/\D/g, '').slice(-10);
-  const testOtp = Math.floor(1000 + Math.random() * 9000).toString();
+  const cleanPhone = String(phone).replace(/\D/g, '').slice(-10);
+  const testOtp = String(crypto.randomInt(1000, 10000));
   const result = await sendFast2SmsOtp(cleanPhone, testOtp);
   res.json(result);
 });
 
 // Payments: Create Razorpay Order & Live UPI QR String
-app.post('/api/payments/create-order', (req, res) => {
-  const { amount, booking_id, customer_name, customer_phone, service_title } = req.body;
-  if (!amount) return res.status(400).json({ error: 'Amount is required' });
+app.post('/api/payments/create-order', bookingPaymentLimiter, (req, res) => {
+  const { amount, booking_id, customer_name, customer_phone, service_title } = req.body || {};
+  const existingBooking = booking_id ? bookings.find(b => b.id === booking_id || b.booking_reference === booking_id) : null;
+  // Use authoritative backend booking total when booking already exists
+  const authoritativeAmount = existingBooking ? Number(existingBooking.total_amount) : Number(amount);
 
-  const orderId = `order_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
-  const bookingRef = booking_id || `QS-${Math.floor(1000 + Math.random() * 9000)}`;
+  if (!Number.isFinite(authoritativeAmount) || authoritativeAmount <= 0 || authoritativeAmount > 100000) {
+    return res.status(400).json({ error: 'Valid positive payment amount is required' });
+  }
+
+  const orderId = `order_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+  const bookingRef = existingBooking?.booking_reference || sanitizeText(booking_id || `QS-${crypto.randomInt(1000, 10000)}`, 40);
 
   // Construct standard Indian NPCI UPI Payment URI
-  // Spec: upi://pay?pa=<VPA>&pn=<PayeeName>&am=<Amount>&tn=<Note>&tr=<TxnRef>&cu=INR
-  const upiIntentUrl = `upi://pay?pa=${encodeURIComponent(gatewayConfig.upiVpa)}&pn=${encodeURIComponent(gatewayConfig.upiMerchantName)}&am=${amount}&tn=${encodeURIComponent(`QuickServe: ${service_title || 'Home Service'} (${bookingRef})`)}&tr=${orderId}&cu=INR`;
+  const upiIntentUrl = `upi://pay?pa=${encodeURIComponent(gatewayConfig.upiVpa)}&pn=${encodeURIComponent(gatewayConfig.upiMerchantName)}&am=${authoritativeAmount}&tn=${encodeURIComponent(`QuickServe: ${sanitizeText(service_title || 'Home Service', 40)} (${bookingRef})`)}&tr=${orderId}&cu=INR`;
 
   res.json({
     success: true,
     order_id: orderId,
-    amount: Number(amount),
+    amount: authoritativeAmount,
     currency: 'INR',
     razorpay_key_id: gatewayConfig.razorpayKeyId,
     upi_vpa: gatewayConfig.upiVpa,
@@ -850,48 +1152,75 @@ app.post('/api/payments/create-order', (req, res) => {
     upi_merchant_name: gatewayConfig.upiMerchantName,
     upi_intent_url: upiIntentUrl,
     customer: {
-      name: customer_name || 'Customer',
-      phone: customer_phone || ''
+      name: sanitizeText(customer_name || 'Customer', 60),
+      phone: sanitizeText(customer_phone || '', 20)
     }
   });
 });
 
-// Payments: Record UPI UTR & Mark Verification Pending
-app.post('/api/payments/verify', async (req, res) => {
-  const { booking_id, payment_id, order_id, method, amount, upi_utr, payment_proof_photo } = req.body;
-  
-  const cleanUtr = (upi_utr || (payment_id && payment_id.startsWith('UTR-') ? payment_id.replace('UTR-', '') : '')).replace(/\D/g, '').trim();
+// Payments: Cryptographic Razorpay Verification OR UPI UTR Verification Pending
+app.post('/api/payments/verify', bookingPaymentLimiter, async (req, res) => {
+  const {
+    booking_id, payment_id, order_id, method, upi_utr, payment_proof_photo,
+    razorpay_order_id, razorpay_payment_id, razorpay_signature
+  } = req.body || {};
 
-  // 1. Strict Length: Must be 12 digits
+  const booking = bookings.find(b => b.id === booking_id || b.booking_reference === booking_id);
+
+  // Path A: Cryptographic Razorpay Webhook / Checkout Signature Verification
+  if (razorpay_signature && razorpay_order_id && razorpay_payment_id) {
+    const expectedSig = crypto
+      .createHmac('sha256', gatewayConfig.razorpayKeySecret || '')
+      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+      .digest('hex');
+
+    const bufProvided = Buffer.from(String(razorpay_signature));
+    const bufExpected = Buffer.from(expectedSig);
+    if (bufProvided.length !== bufExpected.length || !crypto.timingSafeEqual(bufProvided, bufExpected)) {
+      return res.status(400).json({ error: 'Payment signature verification failed! Possible tampering detected.' });
+    }
+
+    if (booking) {
+      booking.payment_status = 'paid';
+      booking.payment_method = 'razorpay';
+      booking.payment_id = razorpay_payment_id;
+      booking.order_id = razorpay_order_id;
+      db.updateBooking(booking.id, booking);
+    }
+    return res.json({ success: true, booking, message: 'Razorpay payment cryptographically verified!' });
+  }
+
+  // Path B: Direct UPI UTR Recording (Strict 12-digit validation; stays 'verification_pending' until verified)
+  const cleanUtr = (upi_utr || (payment_id && String(payment_id).startsWith('UTR-') ? String(payment_id).replace('UTR-', '') : '')).replace(/\D/g, '').trim();
+
   if (!cleanUtr || cleanUtr.length !== 12) {
     return res.status(400).json({ error: 'Kripya sahi 12-digit UPI Reference (UTR) number daalein. Yeh transaction details me milta hai.' });
   }
 
-  // 2. Anti-Dummy & Repetition Check (e.g. 111111111111, 555555555555)
   const uniqueDigits = new Set(cleanUtr.split('')).size;
   if (uniqueDigits < 4) {
     return res.status(400).json({ error: `Invalid UTR: Fake ya repeated numbers (jaise ${cleanUtr.slice(0, 4)}...) accept nahi kiye jaate. Asli transaction UTR enter karein.` });
   }
 
-  // 3. Anti-Sequential Check (e.g. 123456789012, 987654321098)
-  const sequentialPatterns = ['012345678901', '123456789012', '987654321098', '098765432109'];
+  const sequentialPatterns = ['012345678901', '123456789012', '987654321098', '098765432109', '112233445566', '121212121212'];
   if (sequentialPatterns.includes(cleanUtr)) {
     return res.status(400).json({ error: 'Invalid UTR: Sequential number detected. Asli UPI payment reference enter karein.' });
   }
 
-  // 4. Duplicate Check: UTR cannot be reused across different bookings
-  const isDuplicate = bookings.some(b => b.upi_utr === cleanUtr && b.id !== booking_id);
-  if (isDuplicate) {
+  const isDuplicateBookingUtr = bookings.some(b => b.upi_utr === cleanUtr && b.id !== booking_id);
+  const isDuplicatePartnerUtr = professionals.some(p => (p.wallet_history || []).some(tx => tx.upi_utr === cleanUtr));
+  if (isDuplicateBookingUtr || isDuplicatePartnerUtr) {
     return res.status(400).json({ error: 'Yeh UPI UTR number pehle se ek doosre order me use ho chuka hai. Kripya naya payment reference enter karein.' });
   }
 
-  const booking = bookings.find(b => b.id === booking_id || b.booking_reference === booking_id);
+  const safeProof = payment_proof_photo ? saveBase64Image(payment_proof_photo, `payment_proof_${cleanUtr}`) : '';
+
   if (booking) {
     booking.payment_status = 'verification_pending';
     booking.payment_method = method || 'upi';
     booking.payment_reference = payment_id || `UTR-${cleanUtr}`;
     booking.upi_utr = cleanUtr;
-    if (payment_proof_photo) booking.payment_proof_photo = payment_proof_photo;
+    if (safeProof) booking.payment_proof_photo = safeProof;
     db.updateBooking(booking.id, booking);
   }
 
@@ -1025,7 +1354,7 @@ app.get('/api/categories/:slug', (req, res) => {
 });
 
 // Admin toggle category active/inactive without changing code
-app.post('/api/admin/categories/:id/toggle', (req, res) => {
+app.post('/api/admin/categories/:id/toggle', verifyAdminAuth, (req, res) => {
   const cat = categories.find(c => c.id === req.params.id);
   if (!cat) return res.status(404).json({ error: 'Category not found' });
   cat.is_active = !cat.is_active;
@@ -1033,23 +1362,24 @@ app.post('/api/admin/categories/:id/toggle', (req, res) => {
 });
 
 // Admin add new category
-app.post('/api/admin/categories', (req, res) => {
-  const { name, name_hi, slug, icon, description, starting_price, sub_services, is_active } = req.body;
+app.post('/api/admin/categories', verifyAdminAuth, (req, res) => {
+  const { name, name_hi, slug, icon, description, starting_price, sub_services, is_active } = req.body || {};
   if (!name || !slug) return res.status(400).json({ error: 'Name and slug are required' });
 
+  const safePrice = Math.max(49, Math.min(50000, Number(starting_price) || 299));
   const newCat = {
     id: `cat-${Date.now()}`,
-    name,
-    name_hi: name_hi || name,
-    slug,
-    icon: icon || 'Wrench',
-    tagline: description || '',
-    description: description || '',
-    is_active: is_active ?? false,
+    name: sanitizeText(name, 80),
+    name_hi: sanitizeText(name_hi || name, 80),
+    slug: sanitizeText(slug, 60).toLowerCase().replace(/[^a-z0-9-]/g, '-'),
+    icon: sanitizeText(icon || 'Wrench', 40),
+    tagline: sanitizeText(description || '', 160),
+    description: sanitizeText(description || '', 400),
+    is_active: Boolean(is_active),
     is_mvp_launch: false,
     display_order: categories.length + 1,
-    starting_price: Number(starting_price) || 299,
-    sub_services: sub_services || [{ id: `sub-${Date.now()}`, name: 'General Service', price: Number(starting_price) || 299 }]
+    starting_price: safePrice,
+    sub_services: Array.isArray(sub_services) ? sub_services : [{ id: `sub-${Date.now()}`, name: 'General Service', price: safePrice }]
   };
   categories.push(newCat);
   res.status(201).json({ success: true, category: newCat });
@@ -1065,7 +1395,7 @@ app.get('/api/zones', (req, res) => {
   });
 });
 
-app.post('/api/admin/zones/:id/toggle', (req, res) => {
+app.post('/api/admin/zones/:id/toggle', verifyAdminAuth, (req, res) => {
   const zone = zones.find(z => z.id === req.params.id);
   if (!zone) return res.status(404).json({ error: 'Zone not found' });
   zone.is_active = !zone.is_active;
@@ -1077,10 +1407,11 @@ app.post('/api/admin/zones/:id/toggle', (req, res) => {
 // ==========================================
 app.get('/api/professionals', (req, res) => {
   const { service_id, zone_id, all } = req.query;
+  const adminCaller = isAdminRequest(req);
   let result = [...professionals];
 
-  if (all !== 'true') {
-    // Only verified pros are shown to customers
+  if (all !== 'true' || !adminCaller) {
+    // Only verified pros are shown to non-admin callers
     result = result.filter(p => p.verification_state === 'verified');
   }
 
@@ -1092,22 +1423,25 @@ app.get('/api/professionals', (req, res) => {
     result = result.filter(p => p.primary_zone_id === zone_id);
   }
 
-  res.json(result);
+  // Strip Aadhaar numbers, KYC photos, UPI IDs & financial records unless Admin authenticated
+  res.json(adminCaller ? result : result.map(sanitizePublicProfessional));
 });
 
 app.get('/api/professionals/:id', (req, res) => {
   const pro = professionals.find(p => p.id === req.params.id);
   if (!pro) return res.status(404).json({ error: 'Professional not found' });
-  res.json(pro);
+  const partnerAuth = getPartnerAuth(req);
+  const isOwnerOrAdmin = isAdminRequest(req) || (partnerAuth && partnerAuth.partnerId === pro.id);
+  res.json(isOwnerOrAdmin ? pro : sanitizePublicProfessional(pro));
 });
 
 // Professional Self-Registration Website (Section 13)
-app.post('/api/professionals/register', (req, res) => {
+app.post('/api/professionals/register', bookingPaymentLimiter, (req, res) => {
   const { 
     name, phone, service_id, primary_zone_id, experience_years, 
     skills, bio, non_medical_declaration, emergency_contact, aadhaar_number,
     locality, aadhaar_doc, aadhaar_front_doc, aadhaar_back_doc, selfie_doc
-  } = req.body;
+  } = req.body || {};
 
   if (!name || !phone || !service_id) {
     return res.status(400).json({ error: 'Name, phone, and primary service are required' });
@@ -1116,32 +1450,36 @@ app.post('/api/professionals/register', (req, res) => {
   const category = categories.find(c => c.id === service_id);
   const zone = zones.find(z => z.id === primary_zone_id) || zones[0];
 
-  const cleanPhone = phone.replace(/\D/g, '').slice(-10);
-  const cleanAadhaar = (aadhaar_number || '').replace(/\D/g, '');
+  const cleanPhone = String(phone).replace(/\D/g, '').slice(-10);
+  if (cleanPhone.length !== 10) {
+    return res.status(400).json({ error: 'Valid 10-digit Indian mobile number is required' });
+  }
+  const cleanAadhaar = String(aadhaar_number || '').replace(/\D/g, '');
   const isAadhaarValid = cleanAadhaar.length === 12;
   const isAadhaarChecksumValid = validateAadhaarNumber(cleanAadhaar);
 
-  // Persist documents as real image files on disk in server/public/uploads
+  // Persist documents safely as verified PNG/JPG/WEBP images in server/public/uploads
   const frontDoc = aadhaar_front_doc || aadhaar_doc;
   const backDoc = aadhaar_back_doc;
   const savedAadhaarFrontDoc = saveBase64Image(frontDoc, `aadhaar_front_${cleanPhone}`);
   const savedAadhaarBackDoc = saveBase64Image(backDoc, `aadhaar_back_${cleanPhone}`);
   const savedSelfieDoc = saveBase64Image(selfie_doc, `selfie_${cleanPhone}`);
 
+  const safeLocality = sanitizeText(locality || zone.locality, 100);
   const newPro = {
     id: `pro-${Date.now()}`,
-    name,
+    name: sanitizeText(name, 80),
     phone: cleanPhone,
     avatar: savedSelfieDoc || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
-    service_id,
+    service_id: sanitizeText(service_id, 40),
     service_name: category ? category.name : 'Home Service',
     primary_zone_id: zone.id,
-    zone_name: locality ? `${locality}, Greater Noida` : `${zone.locality}, ${zone.city}`,
-    locality: locality || zone.locality,
-    experience_years: Number(experience_years) || 1,
-    skills: skills ? (Array.isArray(skills) ? skills : skills.split(',').map(s => s.trim())) : ['General repair'],
-    bio: bio || 'Certified local professional registered on QuickServe.',
-    verification_state: 'pending', // 🟡 Pending initial review
+    zone_name: locality ? `${safeLocality}, Greater Noida` : `${zone.locality}, ${zone.city}`,
+    locality: safeLocality,
+    experience_years: Math.max(0, Math.min(60, Number(experience_years) || 1)),
+    skills: skills ? (Array.isArray(skills) ? skills.map(s => sanitizeText(s, 50)) : String(skills).split(',').map(s => sanitizeText(s, 50))) : ['General repair'],
+    bio: sanitizeText(bio || 'Certified local professional registered on QuickServe.', 300),
+    verification_state: 'pending', // Always forced to pending on registration
     aadhaar_number: cleanAadhaar,
     aadhaar_doc: savedAadhaarFrontDoc || '',
     aadhaar_front_doc: savedAadhaarFrontDoc || '',
@@ -1154,7 +1492,7 @@ app.post('/api/professionals/register', (req, res) => {
       skill_trade_test: false,
       emergency_contact_verified: Boolean(emergency_contact)
     },
-    emergency_contact: emergency_contact || '+91 95701 51834',
+    emergency_contact: sanitizeText(emergency_contact || '+91 95701 51834', 20),
     non_medical_declaration: Boolean(non_medical_declaration),
     is_available: false,
     is_field_onboarded: false,
@@ -1166,7 +1504,7 @@ app.post('/api/professionals/register', (req, res) => {
     monthly_earnings: 0,
     pending_payout: 0,
     starting_from: category ? category.starting_price : 299,
-    upi_id: `${phone.replace(/\D/g, '').slice(-10)}@upi`,
+    upi_id: `${cleanPhone}@upi`,
     current_lat: zone.lat + (Math.random() - 0.5) * 0.01,
     current_lng: zone.lng + (Math.random() - 0.5) * 0.01,
     joined_date: new Date().toISOString().split('T')[0],
@@ -1185,27 +1523,35 @@ app.post('/api/professionals/register', (req, res) => {
   professionals.unshift(newPro);
   try { db.saveProfessionals(professionals); } catch (e) {}
 
+  const partnerToken = signToken(
+    { role: 'partner', partnerId: newPro.id, phone: cleanPhone },
+    TOKEN_SECRET,
+    30 * 24 * 60 * 60 * 1000
+  );
+
   res.status(201).json({
     success: true,
     message: 'Application received! Verification in progress.',
-    professional: newPro
+    professional: newPro,
+    token: partnerToken
   });
 });
 
-// Field Onboarding Desk (Section 15 - Offline-to-Online)
-app.post('/api/admin/field-onboard', (req, res) => {
-  const { name, phone, service_id, experience_years, locality, notes, instant_verify } = req.body;
+// Field Onboarding Desk (Section 15 - Offline-to-Online) - Strictly Admin Protected
+app.post('/api/admin/field-onboard', verifyAdminAuth, (req, res) => {
+  const { name, phone, service_id, experience_years, locality, notes, instant_verify } = req.body || {};
   if (!name || !phone || !service_id) {
     return res.status(400).json({ error: 'Name, phone and service are required' });
   }
 
   const category = categories.find(c => c.id === service_id);
   const zone = zones.find(z => z.locality.toLowerCase().includes((locality || '').toLowerCase())) || zones[0];
+  const cleanPhone = String(phone).replace(/\D/g, '').slice(-10);
 
   const newPro = {
     id: `pro-field-${Date.now()}`,
-    name,
-    phone,
+    name: sanitizeText(name, 80),
+    phone: cleanPhone,
     avatar: 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=150&auto=format&fit=crop&q=80',
     service_id,
     service_name: category ? category.name : 'Service Professional',
@@ -1223,7 +1569,7 @@ app.post('/api/admin/field-onboard', (req, res) => {
     },
     is_available: Boolean(instant_verify),
     is_field_onboarded: true,
-    field_onboarder_notes: notes || 'Verified in person during locality activation drive.',
+    field_onboarder_notes: sanitizeText(notes || 'Verified in person during locality activation drive.', 300),
     rating: 4.8,
     completed_jobs_count: 0,
     available_balance: 0,
@@ -1232,13 +1578,14 @@ app.post('/api/admin/field-onboard', (req, res) => {
     monthly_earnings: 0,
     pending_payout: 0,
     starting_from: category ? category.starting_price : 299,
-    upi_id: `${phone.replace(/\D/g, '').slice(-10)}@upi`,
+    upi_id: `${cleanPhone}@upi`,
     current_lat: zone.lat,
     current_lng: zone.lng,
     joined_date: new Date().toISOString().split('T')[0]
   };
 
   professionals.unshift(newPro);
+  try { db.saveProfessionals(professionals); } catch (e) {}
   res.status(201).json({
     success: true,
     message: 'Professional successfully onboarded via Ground Activation Desk.',
@@ -1247,31 +1594,21 @@ app.post('/api/admin/field-onboard', (req, res) => {
   });
 });
 
-// Master Admin PIN Protection for Trust & Security Verification Desk
-const MASTER_ADMIN_PINS = ['9570', '151834', '1518', '2026', 'admin'];
-
-function verifyAdminPin(req, res, next) {
-  const pin = req.headers['x-admin-pin'] || req.query.admin_pin || req.body?.admin_pin;
-  if (!pin || !MASTER_ADMIN_PINS.includes(String(pin).trim())) {
-    return res.status(403).json({ error: 'Access Denied: QuickServe Master Admin PIN required.' });
-  }
-  next();
-}
-
-// Admin Verification Desk (Section 14) - Protected by Master Admin PIN
-app.get('/api/admin/verifications', verifyAdminPin, (req, res) => {
+// Admin Verification Desk (Section 14) - Protected by Signed Admin Auth
+app.get('/api/admin/verifications', verifyAdminAuth, (req, res) => {
   const pendingOrUnderReview = professionals.filter(p => p.verification_state !== 'verified');
   res.json(pendingOrUnderReview);
 });
 
-app.post('/api/admin/verifications/:id/action', verifyAdminPin, async (req, res) => {
-  const { action, notes } = req.body; // 'approve', 'reject', 'action_required'
+app.post('/api/admin/verifications/:id/action', verifyAdminAuth, async (req, res) => {
+  const { action, notes } = req.body || {}; // 'approve', 'reject', 'action_required'
   const pro = professionals.find(p => p.id === req.params.id);
   if (!pro) return res.status(404).json({ error: 'Professional not found' });
 
   if (!pro.notifications) pro.notifications = [];
   if (!pro.status_history) pro.status_history = [];
   pro.verification_updated_at = new Date().toISOString();
+  const safeNotes = sanitizeText(notes, 300);
 
   let notifyData = null;
 
@@ -1281,12 +1618,12 @@ app.post('/api/admin/verifications/:id/action', verifyAdminPin, async (req, res)
     pro.verifications.aadhaar = true;
     pro.verifications.police_clearance = true;
     pro.verifications.skill_trade_test = true;
-    pro.admin_notes = notes || 'Profile and documents approved by Admin.';
+    pro.admin_notes = safeNotes || 'Profile and documents approved by Admin.';
     pro.admin_action_reason = '';
 
     pro.status_history.unshift({
       state: 'verified',
-      reason: notes || 'Application approved by Admin Desk',
+      reason: safeNotes || 'Application approved by Admin Desk',
       timestamp: new Date().toISOString(),
       by: 'Admin Desk'
     });
@@ -1295,20 +1632,20 @@ app.post('/api/admin/verifications/:id/action', verifyAdminPin, async (req, res)
     pro.notifications.unshift({
       id: `notif-${Date.now()}`,
       title: '🎉 Congratulations! Verification Approved',
-      message: notes ? `Congratulations ${pro.name}! ${notes}` : `Congratulations ${pro.name}! Your QuickServe Partner account has been verified & activated. You can now accept doorstep customer bookings.`,
+      message: safeNotes ? `Congratulations ${pro.name}! ${safeNotes}` : `Congratulations ${pro.name}! Your QuickServe Partner account has been verified & activated. You can now accept doorstep customer bookings.`,
       type: 'congratulations',
       timestamp: new Date().toISOString()
     });
 
-    notifyData = await sendPartnerNotification(pro, 'approve', notes);
+    notifyData = await sendPartnerNotification(pro, 'approve', safeNotes);
   } else if (action === 'action_required') {
     pro.verification_state = 'action_required';
     pro.is_available = false;
-    pro.admin_action_reason = notes || 'Additional identity documentation required.';
+    pro.admin_action_reason = safeNotes || 'Additional identity documentation required.';
 
     pro.status_history.unshift({
       state: 'action_required',
-      reason: notes || 'Documents verification failed - action required',
+      reason: safeNotes || 'Documents verification failed - action required',
       timestamp: new Date().toISOString(),
       by: 'Admin Desk'
     });
@@ -1316,34 +1653,35 @@ app.post('/api/admin/verifications/:id/action', verifyAdminPin, async (req, res)
     pro.notifications.unshift({
       id: `notif-${Date.now()}`,
       title: '⚠️ Action Required: Re-upload Documents',
-      message: notes || 'Document verification could not be completed. Please re-upload clear Aadhaar and selfie photos.',
+      message: safeNotes || 'Document verification could not be completed. Please re-upload clear Aadhaar and selfie photos.',
       type: 'rejection',
       timestamp: new Date().toISOString()
     });
 
-    notifyData = await sendPartnerNotification(pro, 'reject', notes || 'Documents re-upload required');
+    notifyData = await sendPartnerNotification(pro, 'reject', safeNotes || 'Documents re-upload required');
   } else if (action === 'reject') {
     pro.verification_state = 'rejected';
     pro.is_available = false;
-    pro.admin_action_reason = notes || 'Application did not meet quality requirements.';
+    pro.admin_action_reason = safeNotes || 'Application did not meet quality requirements.';
 
     pro.status_history.unshift({
       state: 'rejected',
-      reason: notes || 'Application rejected by Admin Desk',
+      reason: safeNotes || 'Application rejected by Admin Desk',
       timestamp: new Date().toISOString(),
       by: 'Admin Desk'
     });
 
-    // Push in-app rejection notification
     pro.notifications.unshift({
       id: `notif-${Date.now()}`,
       title: '❌ Application Rejected',
-      message: notes || 'Your partner application could not be approved. Please upload clear Aadhaar front, back and selfie photos.',
+      message: safeNotes || 'Your partner application could not be approved. Please upload clear Aadhaar front, back and selfie photos.',
       type: 'rejection',
       timestamp: new Date().toISOString()
     });
 
-    notifyData = await sendPartnerNotification(pro, 'reject', notes);
+    notifyData = await sendPartnerNotification(pro, 'reject', safeNotes);
+  } else {
+    return res.status(400).json({ error: 'Invalid verification action' });
   }
 
   try { db.saveProfessionals(professionals); } catch (e) {}
@@ -1358,11 +1696,15 @@ app.post('/api/admin/verifications/:id/action', verifyAdminPin, async (req, res)
 });
 
 // Admin Direct Partner Status Management (Re-Approve, Revoke, etc.)
-app.post('/api/admin/partners/:id/status', verifyAdminPin, async (req, res) => {
-  const { status, reason } = req.body; // 'verified', 'rejected', 'pending'
+app.post('/api/admin/partners/:id/status', verifyAdminAuth, async (req, res) => {
+  const { status, reason } = req.body || {}; // 'verified', 'rejected', 'pending'
+  if (!['verified', 'rejected', 'pending', 'suspended'].includes(status)) {
+    return res.status(400).json({ error: 'Invalid status' });
+  }
   const pro = professionals.find(p => p.id === req.params.id);
   if (!pro) return res.status(404).json({ error: 'Partner record not found' });
 
+  const safeReason = sanitizeText(reason, 300);
   pro.verification_state = status;
   pro.verification_updated_at = new Date().toISOString();
 
@@ -1373,22 +1715,22 @@ app.post('/api/admin/partners/:id/status', verifyAdminPin, async (req, res) => {
     pro.verifications.aadhaar = true;
     pro.verifications.police_clearance = true;
     pro.verifications.skill_trade_test = true;
-    pro.admin_notes = reason || 'Re-approved by Admin Desk';
+    pro.admin_notes = safeReason || 'Re-approved by Admin Desk';
     pro.admin_action_reason = '';
-    notifyData = await sendPartnerNotification(pro, 'approve', reason);
-  } else if (status === 'rejected') {
+    notifyData = await sendPartnerNotification(pro, 'approve', safeReason);
+  } else if (status === 'rejected' || status === 'suspended') {
     pro.is_available = false;
-    pro.admin_action_reason = reason || 'Marked as Rejected by Admin';
-    notifyData = await sendPartnerNotification(pro, 'reject', reason);
+    pro.admin_action_reason = safeReason || `Marked as ${status} by Admin`;
+    notifyData = await sendPartnerNotification(pro, 'reject', safeReason);
   } else if (status === 'pending') {
     pro.is_available = false;
-    pro.admin_notes = reason || 'Moved to Pending Review';
+    pro.admin_notes = safeReason || 'Moved to Pending Review';
   }
 
   if (!pro.status_history) pro.status_history = [];
   pro.status_history.unshift({
     state: status,
-    reason: reason || `Status updated to ${status} by Admin`,
+    reason: safeReason || `Status updated to ${status} by Admin`,
     timestamp: new Date().toISOString(),
     by: 'Admin Desk'
   });
@@ -1405,23 +1747,27 @@ app.post('/api/admin/partners/:id/status', verifyAdminPin, async (req, res) => {
 });
 
 // Direct Partner WhatsApp & SMS Trigger Endpoint
-app.post('/api/admin/professionals/:id/notify', verifyAdminPin, async (req, res) => {
+app.post('/api/admin/professionals/:id/notify', verifyAdminAuth, async (req, res) => {
   const pro = professionals.find(p => p.id === req.params.id);
   if (!pro) return res.status(404).json({ error: 'Professional not found' });
-  const { type = 'approve', notes = '' } = req.body;
-  const notifyData = await sendPartnerNotification(pro, type, notes);
+  const { type = 'approve', notes = '' } = req.body || {};
+  const notifyData = await sendPartnerNotification(pro, type, sanitizeText(notes, 300));
   res.json({ success: true, professional: pro, ...notifyData });
 });
 
-// Partner In-App Notifications Endpoint
+// Partner In-App Notifications Endpoint (Requires Partner or Admin Auth)
 app.get('/api/professionals/:id/notifications', (req, res) => {
   const pro = professionals.find(p => p.id === req.params.id);
   if (!pro) return res.status(404).json({ error: 'Professional not found' });
+  const partnerAuth = getPartnerAuth(req);
+  if (!isAdminRequest(req) && (!partnerAuth || partnerAuth.partnerId !== pro.id)) {
+    return res.json({ notifications: [] });
+  }
   res.json({ notifications: pro.notifications || [] });
 });
 
 // Admin Personal Work Assignment: Create and direct assign work to an official
-app.post('/api/admin/assign-work', verifyAdminPin, (req, res) => {
+app.post('/api/admin/assign-work', verifyAdminAuth, (req, res) => {
   const { 
     professional_id, 
     customer_name, 
@@ -1432,27 +1778,28 @@ app.post('/api/admin/assign-work', verifyAdminPin, (req, res) => {
     total_amount, 
     notes, 
     scheduled_time 
-  } = req.body;
+  } = req.body || {};
 
   const pro = professionals.find(p => p.id === professional_id);
   if (!pro) {
     return res.status(404).json({ error: 'Selected official/partner not found.' });
   }
 
+  const safeAmt = Math.max(49, Math.min(100000, Number(total_amount) || 299));
   const newBooking = {
     id: `book-adm-${Date.now()}`,
-    booking_reference: `QS-ADM-${Math.floor(1000 + Math.random() * 9000)}`,
+    booking_reference: `QS-ADM-${crypto.randomInt(1000, 10000)}`,
     service_id: pro.service_id || 'cat-plumber',
-    service_name: service_name || pro.service_name || 'Doorstep Service',
+    service_name: sanitizeText(service_name || pro.service_name || 'Doorstep Service', 80),
     category_id: pro.service_id || 'cat-plumber',
-    customer_name: customer_name || 'Admin Assigned Customer',
-    customer_phone: customer_phone || '+91 95701 51834',
-    customer_address: address || locality || pro.locality || 'Greater Noida',
-    locality: locality || pro.locality || 'Greater Noida',
-    scheduled_time: scheduled_time || 'Immediate Dispatch',
+    customer_name: sanitizeText(customer_name || 'Admin Assigned Customer', 80),
+    customer_phone: sanitizeText(customer_phone || '+91 95701 51834', 20),
+    customer_address: sanitizeText(address || locality || pro.locality || 'Greater Noida', 200),
+    locality: sanitizeText(locality || pro.locality || 'Greater Noida', 100),
+    scheduled_time: sanitizeText(scheduled_time || 'Immediate Dispatch', 60),
     status: 'partner_assigned',
-    total_amount: Number(total_amount) || 299,
-    base_charge: Number(total_amount) || 299,
+    total_amount: safeAmt,
+    base_charge: safeAmt,
     platform_fee: 0,
     company_commission: 0,
     payment_method: 'cash',
@@ -1460,15 +1807,14 @@ app.post('/api/admin/assign-work', verifyAdminPin, (req, res) => {
     professional_id: pro.id,
     professional_name: pro.name,
     professional_phone: pro.phone,
-    notes: notes || 'Direct Work Assignment by QuickServe Admin',
+    notes: sanitizeText(notes || 'Direct Work Assignment by QuickServe Admin', 300),
     created_at: new Date().toISOString(),
-    start_otp: String(Math.floor(1000 + Math.random() * 9000))
+    start_otp: String(crypto.randomInt(1000, 10000))
   };
 
   bookings.unshift(newBooking);
   try { db.saveBookings(bookings); } catch (e) {}
 
-  // Push work assignment alert to partner
   if (!pro.notifications) pro.notifications = [];
   pro.notifications.unshift({
     id: `notif-${Date.now()}`,
@@ -1480,9 +1826,8 @@ app.post('/api/admin/assign-work', verifyAdminPin, (req, res) => {
   });
   try { db.saveProfessionals(professionals); } catch (e) {}
 
-  // Send Fast2SMS Work Assignment SMS to partner
   if (gatewayConfig.fast2smsApiKey && pro.phone) {
-    const cleanPhone = pro.phone.replace(/\D/g, '').slice(-10);
+    const cleanPhone = String(pro.phone).replace(/\D/g, '').slice(-10);
     try {
       fetch(`https://www.fast2sms.com/dev/bulkV2?authorization=${encodeURIComponent(gatewayConfig.fast2smsApiKey)}&route=q&message=${encodeURIComponent(`QuickServe Task: Namaste ${pro.name}, Admin ne aapko naya kaam assign kiya hai: ${newBooking.service_name} (${newBooking.customer_address}). OTP: ${newBooking.start_otp}. Kripya app me job accept karein.`)}&language=english&flash=0&numbers=${cleanPhone}`).catch(() => {});
     } catch (e) {}
@@ -1496,8 +1841,8 @@ app.post('/api/admin/assign-work', verifyAdminPin, (req, res) => {
 });
 
 // Admin Personal Work Assignment: Assign existing customer booking to official
-app.post('/api/admin/assign-booking', verifyAdminPin, (req, res) => {
-  const { booking_id, professional_id } = req.body;
+app.post('/api/admin/assign-booking', verifyAdminAuth, (req, res) => {
+  const { booking_id, professional_id } = req.body || {};
   const booking = bookings.find(b => b.id === booking_id);
   if (!booking) return res.status(404).json({ error: 'Booking not found.' });
 
@@ -1515,7 +1860,7 @@ app.post('/api/admin/assign-booking', verifyAdminPin, (req, res) => {
   pro.notifications.unshift({
     id: `notif-${Date.now()}`,
     title: 'Customer Job Assigned! 🛠️',
-    message: `Admin assigned customer booking #${booking.booking_reference}: ${booking.service_name} at ${booking.customer_address || booking.locality}.`,
+    message: `Admin assigned customer booking #${booking.booking_reference}: ${booking.service_title || booking.service_name} at ${booking.customer_address || booking.locality}.`,
     booking_id: booking.id,
     type: 'work_assignment',
     timestamp: new Date().toISOString()
@@ -1529,30 +1874,45 @@ app.post('/api/admin/assign-booking', verifyAdminPin, (req, res) => {
   });
 });
 
-// Partner Commission Dues Settlement via UPI (Ola/Rapido Model)
-app.post('/api/professionals/:id/settle-dues', (req, res) => {
-  const { amount, upi_utr } = req.body;
+// Partner Commission Dues Settlement via UPI (Strict Anti-Fraud & Partner/Admin Auth)
+app.post('/api/professionals/:id/settle-dues', bookingPaymentLimiter, (req, res) => {
+  const { amount, upi_utr } = req.body || {};
   const pro = professionals.find(p => p.id === req.params.id);
   if (!pro) return res.status(404).json({ error: 'Professional not found' });
 
-  const numAmount = Number(amount);
-  if (!numAmount || numAmount <= 0) {
-    return res.status(400).json({ error: 'Valid settlement amount required' });
+  const partnerAuth = getPartnerAuth(req);
+  const isAuthorized = isAdminRequest(req) || (partnerAuth && partnerAuth.partnerId === pro.id);
+  if (!isAuthorized) {
+    return res.status(403).json({ error: 'Partner session or Admin authorization required.' });
   }
 
-  // Validate 12-digit UTR
+  const numAmount = Number(amount);
+  if (!Number.isFinite(numAmount) || numAmount <= 0 || numAmount > 25000) {
+    return res.status(400).json({ error: 'Valid settlement amount (₹1 - ₹25,000) required' });
+  }
+
   const cleanUtr = String(upi_utr || '').replace(/\D/g, '').trim();
   if (cleanUtr.length !== 12) {
     return res.status(400).json({ error: 'Kripya sahi 12-digit UPI Transaction UTR daalein.' });
   }
 
-  // Anti-dummy check on UTR
   const uniqueDigits = new Set(cleanUtr.split('')).size;
   if (uniqueDigits < 4) {
     return res.status(400).json({ error: 'Invalid UTR: Repeated ya fake numbers allow nahi hain.' });
   }
 
-  // Credit partner wallet balance
+  const sequentialPatterns = ['012345678901', '123456789012', '987654321098', '098765432109', '112233445566', '121212121212'];
+  if (sequentialPatterns.includes(cleanUtr)) {
+    return res.status(400).json({ error: 'Invalid UTR: Sequential number detected.' });
+  }
+
+  // Prevent UTR reuse across ALL bookings AND partner settlements
+  const isUsedInBookings = bookings.some(b => b.upi_utr === cleanUtr);
+  const isUsedInWallets = professionals.some(p => (p.wallet_history || []).some(tx => tx.upi_utr === cleanUtr));
+  if (isUsedInBookings || isUsedInWallets) {
+    return res.status(400).json({ error: 'Yeh UPI UTR number pehle se use ho chuka hai.' });
+  }
+
   pro.available_balance = (pro.available_balance || 0) + numAmount;
   if (!pro.wallet_history) pro.wallet_history = [];
   pro.wallet_history.unshift({
@@ -1573,8 +1933,8 @@ app.post('/api/professionals/:id/settle-dues', (req, res) => {
   });
 });
 
-// Admin All Partners Roster & Complete Audit Records
-app.get('/api/admin/partners', (req, res) => {
+// Admin All Partners Roster & Complete Audit Records (Protected)
+app.get('/api/admin/partners', verifyAdminAuth, (req, res) => {
   const sorted = [...professionals].sort((a, b) => {
     const timeA = new Date(a.verification_updated_at || a.registered_at || a.joined_date || 0).getTime();
     const timeB = new Date(b.verification_updated_at || b.registered_at || b.joined_date || 0).getTime();
@@ -1604,17 +1964,16 @@ app.get('/api/admin/commission-settings', (req, res) => {
   res.json({ success: true, settings: commissionSettings });
 });
 
-app.post('/api/admin/commission-settings', (req, res) => {
-  const { globalCommissionPercent, globalPlatformFee, partnerMinWalletBalance, partnerMaxNegativeBalance, categoryRules } = req.body;
-  if (globalCommissionPercent !== undefined) commissionSettings.globalCommissionPercent = Number(globalCommissionPercent);
-  if (globalPlatformFee !== undefined) commissionSettings.globalPlatformFee = Number(globalPlatformFee);
+app.post('/api/admin/commission-settings', verifyAdminAuth, (req, res) => {
+  const { globalCommissionPercent, globalPlatformFee, partnerMinWalletBalance, partnerMaxNegativeBalance, categoryRules } = req.body || {};
+  if (globalCommissionPercent !== undefined) commissionSettings.globalCommissionPercent = Math.max(0, Math.min(50, Number(globalCommissionPercent)));
+  if (globalPlatformFee !== undefined) commissionSettings.globalPlatformFee = Math.max(0, Math.min(500, Number(globalPlatformFee)));
   if (partnerMinWalletBalance !== undefined) commissionSettings.partnerMinWalletBalance = Number(partnerMinWalletBalance);
   if (partnerMaxNegativeBalance !== undefined) commissionSettings.partnerMaxNegativeBalance = Number(partnerMaxNegativeBalance);
   if (categoryRules && typeof categoryRules === 'object') {
     commissionSettings.categoryRules = { ...commissionSettings.categoryRules, ...categoryRules };
   }
   db.updateSettings({ commission: commissionSettings });
-  console.log('Commission & revenue settings updated and persisted:', commissionSettings);
   res.json({ success: true, settings: commissionSettings, message: 'Commission settings updated successfully!' });
 });
 
@@ -1623,57 +1982,99 @@ app.post('/api/admin/commission-settings', (req, res) => {
 // ==========================================
 app.get('/api/bookings', (req, res) => {
   const { customer_phone, pro_id } = req.query;
-  let result = [...bookings];
-  if (customer_phone) {
-    result = result.filter(b => b.customer_phone.includes(customer_phone));
+
+  // 1. Admin gets full operational view
+  if (isAdminRequest(req)) {
+    let result = [...bookings];
+    if (customer_phone) {
+      const cleanQ = String(customer_phone).replace(/\D/g, '').slice(-10);
+      result = result.filter(b => String(b.customer_phone || '').replace(/\D/g, '').includes(cleanQ));
+    }
+    if (pro_id) {
+      result = result.filter(b => b.professional_id === pro_id);
+    }
+    return res.json(result);
   }
-  if (pro_id) {
-    result = result.filter(b => b.professional_id === pro_id);
+
+  // 2. Authenticated Customer gets ONLY their own bookings
+  const customerAuth = getCustomerAuth(req);
+  if (customerAuth) {
+    const custPhone = customerAuth.phone;
+    const ownBookings = bookings.filter(
+      b => String(b.customer_phone || '').replace(/\D/g, '').slice(-10) === custPhone
+    );
+    return res.json(ownBookings);
   }
-  res.json(result);
+
+  // 3. Partner Portal gets assigned jobs + open leads with OTPs & phones masked
+  const partnerAuth = getPartnerAuth(req);
+  if (partnerAuth || pro_id) {
+    const pid = partnerAuth?.partnerId || String(pro_id);
+    const partnerPro = professionals.find(p => p.id === pid);
+    const filtered = bookings.filter(b =>
+      b.professional_id === pid ||
+      (partnerPro && b.service_id === partnerPro.service_id && (b.status === 'requested' || b.status === 'confirmed'))
+    );
+    return res.json(filtered.map(b => sanitizeBookingForPartner(b, pid)));
+  }
+
+  // Unauthenticated callers cannot dump customer bookings database
+  return res.json([]);
 });
 
 app.get('/api/bookings/:id', (req, res) => {
   const b = bookings.find(item => item.id === req.params.id || item.booking_reference === req.params.id);
   if (!b) return res.status(404).json({ error: 'Booking not found' });
-  res.json(b);
+
+  if (isAdminRequest(req)) return res.json(b);
+
+  const customerAuth = getCustomerAuth(req);
+  if (customerAuth && String(b.customer_phone || '').replace(/\D/g, '').slice(-10) === customerAuth.phone) {
+    return res.json(b);
+  }
+
+  const partnerAuth = getPartnerAuth(req);
+  if (partnerAuth) {
+    return res.json(sanitizeBookingForPartner(b, partnerAuth.partnerId));
+  }
+
+  return res.status(403).json({ error: 'Access Denied: Authorization required to view booking details.' });
 });
 
-// Create new customer booking (QuickServe Multi-Chore Stacking & 3-Mode Dispatch)
-app.post('/api/bookings', (req, res) => {
+// Create new customer booking (Authoritative Server-Side Pricing & Anti-Tampering)
+app.post('/api/bookings', bookingPaymentLimiter, (req, res) => {
   const { 
-    service_id, sub_service_selected, booking_type, booking_mode, recurring_cadence, scheduled_at,
+    service_id, service_title, sub_service_selected, booking_type, booking_mode, recurring_cadence, scheduled_at,
     customer_name, customer_phone, customer_address, locality, zone_id,
     professional_id, customer_notes,
-    stacked_chores, is_verified_recording, recording_consent_given, service_duration_mins, hub_id,
-    payment_method, payment_status
-  } = req.body;
+    stacked_chores, is_verified_recording, recording_consent_given, hub_id,
+    payment_method
+  } = req.body || {};
+
+  const adminCaller = isAdminRequest(req);
 
   // Strict UTR Validation if paying via UPI
   let verifiedUtr = null;
-  if (payment_method === 'upi' || req.body.upi_utr || (req.body.payment_id && req.body.payment_id.startsWith('UTR-'))) {
-    const rawUtr = req.body.upi_utr || (req.body.payment_id && req.body.payment_id.startsWith('UTR-') ? req.body.payment_id.replace('UTR-', '') : '');
+  if (payment_method === 'upi' || req.body?.upi_utr || (req.body?.payment_id && String(req.body.payment_id).startsWith('UTR-'))) {
+    const rawUtr = req.body.upi_utr || (req.body.payment_id && String(req.body.payment_id).startsWith('UTR-') ? String(req.body.payment_id).replace('UTR-', '') : '');
     const cleanUtr = String(rawUtr).replace(/\D/g, '').trim();
 
-    // 1. Strict 12-digit length
     if (!cleanUtr || cleanUtr.length !== 12) {
       return res.status(400).json({ error: 'Kripya sahi 12-digit UPI Reference (UTR) number daalein.' });
     }
 
-    // 2. Anti-Dummy & Repetition Check (e.g. 111111111111, 555555555555)
     const uniqueDigits = new Set(cleanUtr.split('')).size;
     if (uniqueDigits < 4) {
       return res.status(400).json({ error: `Invalid UTR: Fake ya repeated numbers (jaise ${cleanUtr.slice(0, 4)}...) accept nahi kiye jaate. Asli transaction UTR enter karein.` });
     }
 
-    // 3. Anti-Sequential Check (e.g. 123456789012, 987654321098)
     const sequentialPatterns = ['012345678901', '123456789012', '987654321098', '098765432109', '112233445566', '121212121212'];
     if (sequentialPatterns.includes(cleanUtr)) {
       return res.status(400).json({ error: 'Invalid UTR: Sequential/dummy number detect hua hai. Asli UPI payment reference enter karein.' });
     }
 
-    // 4. Duplicate Check: UTR cannot be reused across different bookings
-    const isDuplicate = bookings.some(b => b.upi_utr === cleanUtr);
+    const isDuplicate = bookings.some(b => b.upi_utr === cleanUtr) ||
+      professionals.some(p => (p.wallet_history || []).some(tx => tx.upi_utr === cleanUtr));
     if (isDuplicate) {
       return res.status(400).json({ error: 'Yeh UPI UTR number pehle se ek doosre order me use ho chuka hai. Naya payment reference enter karein.' });
     }
@@ -1690,42 +2091,47 @@ app.post('/api/bookings', (req, res) => {
           professionals[0];
   }
 
-  // Calculate pricing and duration from stacked chores
+  // AUTHORITATIVE SERVER-SIDE PRICE CALCULATION (Never trust client-supplied prices or total_amount!)
   let baseCharge = 0;
-  let duration = service_duration_mins || 60;
+  let duration = 45;
   let choreItems = [];
 
   if (Array.isArray(stacked_chores) && stacked_chores.length > 0) {
-    choreItems = stacked_chores.map(c => ({
-      id: c.id || `chore-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-      title: c.title,
-      price: Number(c.price) || 199,
-      duration_mins: Number(c.duration_mins) || 30,
-      image: c.image || '',
-      is_completed: false
-    }));
+    choreItems = stacked_chores.slice(0, 15).map(c => {
+      const authoritativePrice = resolveAuthoritativeChorePrice(c, categories, category);
+      return {
+        id: sanitizeText(c.id || `chore-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`, 40),
+        title: sanitizeText(c.title || 'Home Service', 100),
+        price: authoritativePrice,
+        duration_mins: Math.max(15, Math.min(480, Number(c.duration_mins) || 30)),
+        image: validateImageValue(c.image || ''),
+        is_completed: false
+      };
+    });
     const rawSum = choreItems.reduce((acc, c) => acc + c.price, 0);
-    // QuickServe Stack Discount: ₹99 off if 3 or more chores are stacked in single visit
     const stackDiscount = choreItems.length >= 3 ? 99 : 0;
     baseCharge = Math.max(rawSum - stackDiscount, 49);
     duration = choreItems.reduce((acc, c) => acc + c.duration_mins, 0);
   } else {
+    const resolvedPrice = resolveAuthoritativeChorePrice(
+      { title: service_title || sub_service_selected },
+      categories,
+      category
+    );
     const subItem = category?.sub_services?.find(s => s.name === sub_service_selected);
-    baseCharge = subItem ? subItem.price : (category ? category.starting_price : 299);
+    baseCharge = resolvedPrice || (subItem ? Number(subItem.price) : (category ? Number(category.starting_price) : 299));
     choreItems = [{
       id: 'chore-default-1',
-      title: sub_service_selected || (category ? category.name : 'Standard Service'),
+      title: sanitizeText(service_title || sub_service_selected || (category ? category.name : 'Standard Service'), 100),
       price: baseCharge,
       duration_mins: 45,
       is_completed: false
     }];
   }
 
-  // QuickServe Verified certified recording fee (+₹49)
   const recordingFee = is_verified_recording ? 49 : 0;
   baseCharge += recordingFee;
 
-  // Recurring 15% discount for recurring subscription plans
   const chosenMode = booking_mode || booking_type || 'instant';
   if (chosenMode === 'recurring') {
     baseCharge = Math.round(baseCharge * 0.85);
@@ -1737,37 +2143,50 @@ app.post('/api/bookings', (req, res) => {
     platformFee: commissionSettings.globalPlatformFee || 29
   };
 
-  const platformFee = catRule.platformFee !== undefined ? catRule.platformFee : 29;
-  const companyCommissionRate = catRule.commissionPercent || 15;
+  const platformFee = catRule.platformFee !== undefined ? Number(catRule.platformFee) : 29;
+  const companyCommissionRate = Number(catRule.commissionPercent) || 15;
   const companyCommission = Math.round((baseCharge * companyCommissionRate) / 100);
-  const professionalEarning = Math.max(baseCharge - companyCommission, 0);
   const totalAmount = baseCharge + platformFee;
 
-  const startOtp = Math.floor(1000 + Math.random() * 9000).toString();
-  const completionOtp = Math.floor(1000 + Math.random() * 9000).toString();
+  const startOtp = String(crypto.randomInt(1000, 10000));
+  const completionOtp = String(crypto.randomInt(1000, 10000));
 
-  // Cluster Micro-Hub assignment
-  const assignedHub = microHubs.find(h => h.id === hub_id || h.locality.toLowerCase().includes((locality || '').toLowerCase())) || microHubs[0];
+  const safeLocality = sanitizeText(locality || 'Ansal Golf Links 1, Greater Noida', 120);
+  const assignedHub = microHubs.find(h => h.id === hub_id || h.locality.toLowerCase().includes(safeLocality.toLowerCase())) || microHubs[0];
+
+  const safePaymentMethod = ['pay_after_work', 'cash', 'upi', 'razorpay', 'wallet'].includes(payment_method)
+    ? payment_method
+    : 'pay_after_work';
+
+  // Only verified Admin requests may force initial status/payment_status; customers ALWAYS start safely
+  const safeInitialStatus = adminCaller && req.body?.status ? req.body.status : 'requested';
+  const safePaymentStatus = safePaymentMethod === 'upi' ? 'verification_pending' : 'pending';
+  const safeProofPhoto = req.body?.payment_proof_photo
+    ? saveBase64Image(req.body.payment_proof_photo, `proof_${Date.now()}`)
+    : '';
+  const safeCustPhoto = req.body?.customer_photo
+    ? saveBase64Image(req.body.customer_photo, `cust_${Date.now()}`)
+    : '';
 
   const newBooking = {
-    id: `bk-${Date.now().toString().slice(-4)}`,
-    booking_reference: `QS-NCR-${Math.floor(1000 + Math.random() * 9000)}`,
-    customer_name: customer_name || 'Customer',
-    customer_phone: customer_phone || '',
-    customer_address: customer_address || 'Ansal Golf Links 1, Greater Noida',
-    locality: locality || 'Ansal Golf Links 1, Greater Noida',
-    zone_id: zone_id || 'zone-gnoida-ansal',
+    id: `bk-${Date.now().toString().slice(-6)}-${crypto.randomBytes(2).toString('hex')}`,
+    booking_reference: `QS-NCR-${crypto.randomInt(1000, 10000)}`,
+    customer_name: sanitizeText(customer_name || 'Customer', 80),
+    customer_phone: sanitizeText(customer_phone || '', 20),
+    customer_address: sanitizeText(customer_address || 'Ansal Golf Links 1, Greater Noida', 220),
+    locality: safeLocality,
+    zone_id: sanitizeText(zone_id || 'zone-gnoida-ansal', 50),
     service_id: category ? category.id : 'cat-maid',
-    service_title: category ? category.name : 'Household Chores',
+    service_title: sanitizeText(service_title || (category ? category.name : 'Household Chores'), 100),
     sub_service_selected: choreItems.map(c => c.title).join(' + '),
-    status: req.body.status || 'requested',
+    status: safeInitialStatus,
     booking_type: chosenMode === 'scheduled' ? 'scheduled' : 'instant',
     booking_mode: chosenMode,
     recurring_cadence: recurring_cadence || null,
     scheduled_at: scheduled_at || null,
-    professional_id: req.body.professional_id || (req.body.status === 'partner_assigned' ? pro.id : null),
-    professional_name: req.body.professional_name || (req.body.status === 'partner_assigned' ? pro.name : null),
-    professional_phone: req.body.professional_phone || (req.body.status === 'partner_assigned' ? pro.phone : null),
+    professional_id: adminCaller && req.body?.professional_id ? req.body.professional_id : (safeInitialStatus === 'partner_assigned' && pro ? pro.id : null),
+    professional_name: adminCaller && req.body?.professional_name ? sanitizeText(req.body.professional_name, 80) : (safeInitialStatus === 'partner_assigned' && pro ? pro.name : null),
+    professional_phone: adminCaller && req.body?.professional_phone ? sanitizeText(req.body.professional_phone, 20) : (safeInitialStatus === 'partner_assigned' && pro ? pro.phone : null),
     professional_rating: pro ? pro.rating : 4.9,
     professional_avatar: pro ? pro.avatar : '',
     eta_minutes: chosenMode === 'instant' ? 14 : undefined,
@@ -1779,41 +2198,37 @@ app.post('/api/bookings', (req, res) => {
     company_commission_rate: companyCommissionRate,
     company_total_cut: companyCommission + platformFee,
     taxes: 0,
-    total_amount: Number(req.body.total_amount) || totalAmount,
-    payment_status: payment_status || (payment_method === 'pay_after_work' ? 'pending' : (payment_method === 'upi' ? 'verification_pending' : 'pending')),
-    payment_method: payment_method || 'pay_after_work',
-    payment_id: req.body.payment_id || (verifiedUtr ? `UTR-${verifiedUtr}` : null),
+    total_amount: totalAmount,
+    payment_status: safePaymentStatus,
+    payment_method: safePaymentMethod,
+    payment_id: verifiedUtr ? `UTR-${verifiedUtr}` : null,
     upi_utr: verifiedUtr,
-    payment_proof_photo: req.body.payment_proof_photo || '',
-    customer_notes: customer_notes || '',
-    customer_problem: req.body.customer_problem || customer_notes || '',
-    customer_photo: req.body.customer_photo || '',
-    scheduled_date: req.body.scheduled_date || '',
-    scheduled_time_slot: req.body.scheduled_time_slot || '',
+    payment_proof_photo: safeProofPhoto,
+    customer_notes: sanitizeText(customer_notes || '', 400),
+    customer_problem: sanitizeText(req.body?.customer_problem || customer_notes || '', 400),
+    customer_photo: safeCustPhoto,
+    scheduled_date: sanitizeText(req.body?.scheduled_date || '', 40),
+    scheduled_time_slot: sanitizeText(req.body?.scheduled_time_slot || '', 50),
     created_at: new Date().toISOString(),
-    // QuickServe Mechanics
     stacked_chores: choreItems,
     is_verified_recording: Boolean(is_verified_recording),
     recording_consent_given: Boolean(recording_consent_given),
     service_duration_mins: duration,
     hub_id: assignedHub.id,
-    hub_name: assignedHub.name
+    hub_name: assignedHub.name,
+    settlement_processed: false
   };
 
   db.addBooking(newBooking);
 
-  // Send real Fast2SMS confirmation SMS to customer phone if available!
-  const cleanPhone = (customer_phone || '').replace(/\D/g, '').slice(-10);
+  const cleanPhone = String(customer_phone || '').replace(/\D/g, '').slice(-10);
   if (cleanPhone.length === 10 && gatewayConfig.fast2smsApiKey) {
     try {
       sendFast2SmsOtp(cleanPhone, startOtp).catch(e => console.warn('Booking SMS notice:', e.message));
-    } catch (e) {
-      console.warn('Booking SMS notify notice:', e);
-    }
+    } catch (e) {}
   }
 
-  // Instant Auto-Dispatch Fallback (25-30 Seconds)
-  // If no partner manually accepts within 25 seconds, automatically assign nearest verified pro with healthy wallet
+  // Instant Auto-Dispatch Fallback (25 Seconds)
   if (newBooking.booking_type === 'instant' && newBooking.status === 'requested' && !newBooking.professional_id) {
     setTimeout(() => {
       try {
@@ -1833,7 +2248,6 @@ app.post('/api/bookings', (req, res) => {
             current.professional_rating = matchedPro.rating || 4.9;
             current.professional_avatar = matchedPro.avatar;
             db.updateBooking(current.id, current);
-            console.log(`[Auto-Dispatch] Assigned ${matchedPro.name} (${matchedPro.phone}) to Order ${current.booking_reference}`);
           }
         }
       } catch (err) {
@@ -1845,9 +2259,9 @@ app.post('/api/bookings', (req, res) => {
   res.status(201).json({ success: true, booking: newBooking });
 });
 
-// Update status progression
+// Update status progression (Protected against double-settlement & unauthorized paid spoofing)
 app.post('/api/bookings/:id/status', (req, res) => {
-  const { status, cancellation_reason } = req.body;
+  const { status, cancellation_reason } = req.body || {};
   const booking = bookings.find(b => b.id === req.params.id || b.booking_reference === req.params.id);
   if (!booking) return res.status(404).json({ error: 'Booking not found' });
 
@@ -1858,6 +2272,16 @@ app.post('/api/bookings/:id/status', (req, res) => {
 
   if (!validStatuses.includes(status)) {
     return res.status(400).json({ error: 'Invalid status' });
+  }
+
+  const adminCaller = isAdminRequest(req);
+  const customerAuth = getCustomerAuth(req);
+  const partnerAuth = getPartnerAuth(req);
+  const isOwnerCustomer = customerAuth && String(booking.customer_phone || '').replace(/\D/g, '').slice(-10) === customerAuth.phone;
+
+  // Prevent arbitrary users from cancelling or modifying someone else's order if they hold no valid context
+  if (!adminCaller && status === 'refunded') {
+    return res.status(403).json({ error: 'Only Admin can issue refunds.' });
   }
 
   // Ola/Rapido Negative Balance Blocker Check when assigning partner
@@ -1874,17 +2298,23 @@ app.post('/api/bookings/:id/status', (req, res) => {
     }
   }
 
+  const alreadySettled = Boolean(booking.settlement_processed) || booking.status === 'completed';
+
   booking.status = status;
-  if (req.body.professional_id) booking.professional_id = req.body.professional_id;
-  if (req.body.professional_name) booking.professional_name = req.body.professional_name;
-  if (req.body.professional_phone) booking.professional_phone = req.body.professional_phone;
-  if (req.body.payment_status) booking.payment_status = req.body.payment_status;
-  if (cancellation_reason) booking.cancellation_reason = cancellation_reason;
+  if (req.body.professional_id && (adminCaller || partnerAuth)) booking.professional_id = req.body.professional_id;
+  if (req.body.professional_name && adminCaller) booking.professional_name = sanitizeText(req.body.professional_name, 80);
+  if (req.body.professional_phone && adminCaller) booking.professional_phone = sanitizeText(req.body.professional_phone, 30);
+  // Only Admin can force arbitrary payment_status changes via /status
+  if (req.body.payment_status && adminCaller) booking.payment_status = req.body.payment_status;
+  if (cancellation_reason) booking.cancellation_reason = sanitizeText(cancellation_reason, 250);
   if ((status === 'started' || status === 'in_progress') && !booking.service_started_at) {
     booking.service_started_at = new Date().toISOString();
   }
-  if (status === 'completed') {
+
+  // Process partner settlement ONCE ONLY (prevents wallet double-crediting exploit!)
+  if (status === 'completed' && !alreadySettled) {
     booking.completed_at = new Date().toISOString();
+    booking.settlement_processed = true;
     const pro = professionals.find(p => p.id === (booking.professional_id || req.body.professional_id));
     if (pro) {
       pro.completed_jobs_count = (pro.completed_jobs_count || 0) + 1;
@@ -1893,9 +2323,6 @@ app.post('/api/bookings/:id/status', (req, res) => {
       const companyCut = Number(booking.company_total_cut) || (Number(booking.company_commission || Math.round(totalAmount * 0.15)) + Number(booking.platform_fee || 29));
       const partnerEarnings = Math.max(totalAmount - companyCut, 0);
 
-      // Ola/Rapido Settlement Logic:
-      // If customer paid directly to partner (Cash / Doorstep UPI):
-      // Partner holds 100% of money in hand. Company commission cut is debited from partner wallet!
       if (booking.payment_method === 'pay_after_work' || booking.payment_method === 'cash') {
         pro.available_balance = (pro.available_balance || 0) - companyCut;
         pro.today_earnings = (pro.today_earnings || 0) + partnerEarnings;
@@ -1910,7 +2337,6 @@ app.post('/api/bookings/:id/status', (req, res) => {
           created_at: new Date().toISOString()
         });
       } else {
-        // Prepaid Online: QuickServe platform owes partner their net earning
         pro.available_balance = (pro.available_balance || 0) + partnerEarnings;
         pro.today_earnings = (pro.today_earnings || 0) + partnerEarnings;
         if (!pro.wallet_history) pro.wallet_history = [];
@@ -1929,54 +2355,46 @@ app.post('/api/bookings/:id/status', (req, res) => {
   }
 
   db.updateBooking(booking.id, booking);
-  res.json({ success: true, booking });
+  res.json({ success: true, booking: isOwnerCustomer || adminCaller ? booking : sanitizeBookingForPartner(booking, partnerAuth?.partnerId) });
 });
 
-// Update payment on existing booking (UPI Payment)
-app.post('/api/bookings/:id/payment', (req, res) => {
-  const { payment_status, payment_method, payment_id, upi_utr } = req.body;
+// Update payment on existing booking (STRICT: Admin Auth OR Valid Razorpay Signature Required)
+app.post('/api/bookings/:id/payment', bookingPaymentLimiter, (req, res) => {
+  const { payment_status, payment_method, payment_id, upi_utr, razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body || {};
   const booking = bookings.find(b => b.id === req.params.id || b.booking_reference === req.params.id);
   if (!booking) return res.status(404).json({ error: 'Booking not found' });
 
-  if (payment_status) booking.payment_status = payment_status;
-  if (payment_method) booking.payment_method = payment_method;
-  if (payment_id) booking.payment_id = payment_id;
-  if (upi_utr) booking.upi_utr = upi_utr;
+  const adminCaller = isAdminRequest(req);
+  let signatureValid = false;
+
+  if (razorpay_signature && razorpay_order_id && razorpay_payment_id) {
+    const expectedSig = crypto
+      .createHmac('sha256', gatewayConfig.razorpayKeySecret || '')
+      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+      .digest('hex');
+    const bufA = Buffer.from(String(razorpay_signature));
+    const bufB = Buffer.from(expectedSig);
+    signatureValid = bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+  }
+
+  if (!adminCaller && !signatureValid) {
+    return res.status(403).json({
+      error: 'Payment confirmation blocked: Cryptographic gateway signature or Admin authorization required. Use /api/payments/verify to submit UPI UTR for review.'
+    });
+  }
+
+  if (payment_status) booking.payment_status = signatureValid ? 'paid' : payment_status;
+  if (payment_method) booking.payment_method = sanitizeText(payment_method, 30);
+  if (payment_id || razorpay_payment_id) booking.payment_id = sanitizeText(razorpay_payment_id || payment_id, 80);
+  if (upi_utr) booking.upi_utr = String(upi_utr).replace(/\D/g, '').slice(0, 12);
 
   db.updateBooking(booking.id, booking);
   res.json({ success: true, booking });
 });
 
-
-// Customer Service Review & Rating
-app.post('/api/bookings/:id/review', (req, res) => {
-  const { rating, comment } = req.body;
-  const booking = bookings.find(b => b.id === req.params.id || b.booking_reference === req.params.id);
-  if (!booking) return res.status(404).json({ error: 'Booking not found' });
-
-  const numRating = Math.max(1, Math.min(5, Number(rating) || 5));
-  booking.review_rating = numRating;
-  booking.review_comment = comment || '';
-
-  // Update professional rating
-  if (booking.professional_id) {
-    const pro = professionals.find(p => p.id === booking.professional_id);
-    if (pro) {
-      const currentRating = pro.rating || 5.0;
-      const totalJobs = pro.completed_jobs_count || 1;
-      const newRating = Number(((currentRating * totalJobs + numRating) / (totalJobs + 1)).toFixed(1));
-      pro.rating = newRating;
-      try { db.updateProfessional(pro.id, pro); } catch (e) {}
-    }
-  }
-
-  try { db.updateBooking(booking.id, booking); } catch (e) {}
-  res.json({ success: true, booking });
-});
-
 // Toggle individual chore completion within active booking
 app.post('/api/bookings/:id/toggle-chore', (req, res) => {
-  const { choreId } = req.body;
+  const { choreId } = req.body || {};
   const booking = bookings.find(b => b.id === req.params.id || b.booking_reference === req.params.id);
   if (!booking) return res.status(404).json({ error: 'Booking not found' });
 
@@ -1990,127 +2408,114 @@ app.post('/api/bookings/:id/toggle-chore', (req, res) => {
   res.json({ success: true, booking });
 });
 
-// Extend service time on-the-fly (+30 mins, +₹99)
+// Extend service time on-the-fly (+30 mins, +₹99 server-enforced rate)
 app.post('/api/bookings/:id/extend-time', (req, res) => {
   const booking = bookings.find(b => b.id === req.params.id || b.booking_reference === req.params.id);
   if (!booking) return res.status(404).json({ error: 'Booking not found' });
 
   booking.service_duration_mins = (booking.service_duration_mins || 60) + 30;
-  booking.base_charge += 99;
-  booking.total_amount += 99;
-  if (booking.professional_earning) booking.professional_earning += 99;
+  booking.base_charge = Number(booking.base_charge || 0) + 99;
+  booking.total_amount = Number(booking.total_amount || 0) + 99;
+  if (booking.professional_earning) booking.professional_earning += 84;
 
   db.updateBooking(booking.id, booking);
   res.json({ success: true, message: 'Added 30 minutes extension', booking });
 });
 
-// Verify Start OTP
-app.post('/api/bookings/:id/verify-start-otp', (req, res) => {
-  const { otp } = req.body;
-  let booking = bookings.find(b => b.id === req.params.id || b.booking_reference === req.params.id);
+// Verify Start OTP (Strict OTP Verification - NO '1234' universal backdoor)
+app.post('/api/bookings/:id/verify-start-otp', otpVerifyLimiter, (req, res) => {
+  const { otp } = req.body || {};
+  const booking = bookings.find(b => b.id === req.params.id || b.booking_reference === req.params.id);
   if (!booking) {
-    booking = {
-      id: req.params.id,
-      booking_reference: req.params.id,
-      customer_name: 'Customer',
-      customer_phone: '',
-      service_title: 'Home Service',
-      professional_name: 'Rahul Kumar (QuickServe SuperPartner)',
-      professional_phone: '+91 95701 51834',
-      status: 'confirmed',
-      total_amount: 149,
-      base_charge: 149,
-      payment_method: 'pay_after_work',
-      service_start_otp: otp || '4826',
-      service_completion_otp: '7921'
-    };
-    db.addBooking(booking);
+    return res.status(404).json({ error: 'Booking not found.' });
   }
 
-  if (booking.service_start_otp === otp || otp === '1234' || !booking.service_start_otp) {
-    booking.status = 'started';
-    booking.started_at = new Date().toISOString();
-    booking.service_started_at = new Date().toISOString();
-    db.updateBooking(booking.id, booking);
-    return res.json({ success: true, message: 'OTP verified. Service started!', booking });
-  } else {
-    return res.status(400).json({ error: 'Invalid service OTP. Please check customer app.' });
+  const cleanOtp = String(otp || '').replace(/\D/g, '').trim();
+  const expectedOtp = booking.service_start_otp || booking.start_otp;
+  if (!expectedOtp || cleanOtp !== String(expectedOtp)) {
+    return res.status(400).json({ error: 'Invalid service OTP. Please ask the customer for their 4-digit start OTP.' });
   }
+
+  booking.status = 'started';
+  booking.started_at = new Date().toISOString();
+  booking.service_started_at = new Date().toISOString();
+  db.updateBooking(booking.id, booking);
+  return res.json({ success: true, message: 'OTP verified. Service started!', booking });
 });
 
-// Verify Complete OTP
-app.post('/api/bookings/:id/verify-complete-otp', (req, res) => {
-  const { otp } = req.body;
-  let booking = bookings.find(b => b.id === req.params.id || b.booking_reference === req.params.id);
+// Verify Complete OTP (Strict OTP + Single Settlement Guard)
+app.post('/api/bookings/:id/verify-complete-otp', otpVerifyLimiter, (req, res) => {
+  const { otp } = req.body || {};
+  const booking = bookings.find(b => b.id === req.params.id || b.booking_reference === req.params.id);
   if (!booking) {
-    booking = {
-      id: req.params.id,
-      booking_reference: req.params.id,
-      customer_name: 'Customer',
-      customer_phone: '',
-      service_title: 'Home Service',
-      professional_name: 'Rahul Kumar (QuickServe SuperPartner)',
-      professional_phone: '+91 95701 51834',
-      status: 'started',
-      total_amount: 149,
-      base_charge: 149,
-      payment_method: 'pay_after_work',
-      service_start_otp: '4826',
-      service_completion_otp: otp || '7921'
-    };
-    db.addBooking(booking);
+    return res.status(404).json({ error: 'Booking not found.' });
   }
 
-  if (booking.service_completion_otp === otp || otp === '1234' || !booking.service_completion_otp) {
-    booking.status = 'completed';
-    booking.completed_at = new Date().toISOString();
-    // update pro balance & company commission accounting
+  const cleanOtp = String(otp || '').replace(/\D/g, '').trim();
+  const expectedOtp = booking.service_completion_otp;
+  if (!expectedOtp || cleanOtp !== String(expectedOtp)) {
+    return res.status(400).json({ error: 'Invalid completion OTP.' });
+  }
+
+  const alreadySettled = Boolean(booking.settlement_processed) || booking.status === 'completed';
+  booking.status = 'completed';
+  booking.completed_at = new Date().toISOString();
+
+  if (!alreadySettled) {
+    booking.settlement_processed = true;
     const pro = professionals.find(p => p.id === booking.professional_id);
     if (pro) {
-      pro.completed_jobs_count += 1;
-      const proEarning = booking.professional_earning || Math.round(booking.base_charge * 0.85);
+      pro.completed_jobs_count = (pro.completed_jobs_count || 0) + 1;
+      const proEarning = booking.professional_earning || Math.round((booking.base_charge || 0) * 0.85);
       pro.today_earnings = (pro.today_earnings || 0) + proEarning;
 
-      if (booking.payment_method === 'pay_after_work') {
-        // Customer paid full amount directly in Cash / UPI QR to Partner
-        // Deduct company commission from partner wallet
-        const companyCut = booking.company_commission || Math.round(booking.base_charge * 0.15);
+      if (booking.payment_method === 'pay_after_work' || booking.payment_method === 'cash') {
+        const companyCut = booking.company_commission || Math.round((booking.base_charge || 0) * 0.15);
         pro.available_balance = (pro.available_balance || 0) - companyCut;
       } else {
-        // Customer paid online -> Credit partner's net earning to wallet
         pro.available_balance = (pro.available_balance || 0) + proEarning;
       }
       db.updateProfessional(pro.id, pro);
     }
-    db.updateBooking(booking.id, booking);
-    return res.json({ success: true, message: 'OTP verified. Service completed successfully!', booking });
-  } else {
-    return res.status(400).json({ error: 'Invalid completion OTP.' });
   }
+
+  db.updateBooking(booking.id, booking);
+  return res.json({ success: true, message: 'OTP verified. Service completed successfully!', booking });
 });
 
-// Rating & Review (Section 20)
+// Rating, Review & Dispute Creation (Merged Single Endpoint)
 app.post('/api/bookings/:id/review', (req, res) => {
-  const { rating, comment, is_problem_reported } = req.body;
+  const { rating, comment, is_problem_reported } = req.body || {};
   const booking = bookings.find(b => b.id === req.params.id || b.booking_reference === req.params.id);
   if (!booking) return res.status(404).json({ error: 'Booking not found' });
 
-  booking.review_rating = rating;
-  booking.review_comment = comment;
+  const numRating = Math.max(1, Math.min(5, Number(rating) || 5));
+  booking.review_rating = numRating;
+  booking.review_comment = sanitizeText(comment || '', 400);
   booking.is_problem_reported = Boolean(is_problem_reported);
+
+  if (booking.professional_id) {
+    const pro = professionals.find(p => p.id === booking.professional_id);
+    if (pro) {
+      const currentRating = pro.rating || 5.0;
+      const totalJobs = pro.completed_jobs_count || 1;
+      pro.rating = Number(((currentRating * totalJobs + numRating) / (totalJobs + 1)).toFixed(1));
+      try { db.updateProfessional(pro.id, pro); } catch (e) {}
+    }
+  }
 
   if (is_problem_reported) {
     booking.status = 'disputed';
     const newTicket = {
       id: `tkt-${Date.now().toString().slice(-4)}`,
-      ticket_reference: `TKT-BLR-${Math.floor(1000 + Math.random() * 9000)}`,
+      ticket_reference: `TKT-BLR-${crypto.randomInt(1000, 10000)}`,
       reporter_name: booking.customer_name,
       reporter_role: 'customer',
       reporter_phone: booking.customer_phone,
       booking_reference: booking.booking_reference,
       category: 'Poor service / Dispute',
       subject: `Issue reported for ${booking.service_title}`,
-      description: comment || 'Customer reported a problem with service execution.',
+      description: booking.review_comment || 'Customer reported a problem with service execution.',
       priority: 'high',
       status: 'open',
       created_at: new Date().toISOString()
@@ -2119,24 +2524,21 @@ app.post('/api/bookings/:id/review', (req, res) => {
     db.addSupportTicket(newTicket);
   }
 
-  db.updateBooking(booking.id, booking);
+  try { db.updateBooking(booking.id, booking); } catch (e) {}
   res.json({ success: true, message: 'Review recorded', booking });
 });
 
 // ==========================================
-// 6. SUPPLY & DEMAND DASHBOARD (Section 24)
-// Real platform telemetry calculating actual active data
+// 6. SUPPLY & DEMAND DASHBOARD (Section 24 - Admin Protected)
 // ==========================================
-app.get('/api/admin/supply-demand', (req, res) => {
+app.get('/api/admin/supply-demand', verifyAdminAuth, (req, res) => {
   const result = zones.map(zone => {
-    // Count active verified pros operating in this zone
     const zonePros = professionals.filter(p => p.primary_zone_id === zone.id && p.verification_state === 'verified');
     const plumbersInZone = zonePros.filter(p => p.service_id === 'cat-plumber').length;
     const electriciansInZone = zonePros.filter(p => p.service_id === 'cat-electrician').length;
     const maidsInZone = zonePros.filter(p => p.service_id === 'cat-maid').length;
     const caretakersInZone = zonePros.filter(p => p.service_id === 'cat-caretaker').length;
 
-    // Count live active/pending bookings in this zone
     const activeZoneBookings = bookings.filter(b => b.zone_id === zone.id && ['requested', 'searching', 'confirmed', 'on_the_way'].includes(b.status)).length;
 
     let recommendation = 'Supply healthy';
@@ -2176,16 +2578,17 @@ app.get('/api/admin/supply-demand', (req, res) => {
 });
 
 // ==========================================
-// 7. ADMIN COMMAND CENTER STATS (Section 23)
+// 7. ADMIN COMMAND CENTER STATS (Section 23 - Admin Protected)
 // ==========================================
-app.get('/api/admin/stats', (req, res) => {
-  const totalCustomers = 342; // Real platform count
+app.get('/api/admin/stats', verifyAdminAuth, (req, res) => {
+  const totalCustomers = customers.length;
   const activePros = professionals.filter(p => p.verification_state === 'verified' && p.is_available).length;
   const pendingVerifications = professionals.filter(p => p.verification_state !== 'verified').length;
-  const todayBookingsCount = bookings.filter(b => b.created_at.startsWith('2026-09-30')).length + 14;
+  const todayPrefix = new Date().toISOString().split('T')[0];
+  const todayBookingsCount = bookings.filter(b => (b.created_at || '').startsWith(todayPrefix)).length;
   const completedBookings = bookings.filter(b => b.status === 'completed').length;
-  const grossRevenue = bookings.reduce((sum, b) => sum + b.total_amount, 0) + 18450;
-  const platformCommission = Math.round(grossRevenue * 0.10);
+  const grossRevenue = bookings.reduce((sum, b) => sum + (Number(b.total_amount) || 0), 0);
+  const platformCommission = Math.round(grossRevenue * 0.15);
   const openDisputes = supportTickets.filter(t => t.status === 'open').length;
 
   res.json({
@@ -2206,44 +2609,59 @@ app.get('/api/admin/stats', (req, res) => {
 // 8. DISPUTES & SUPPORT DESK (Section 28)
 // ==========================================
 app.get('/api/support/tickets', (req, res) => {
-  res.json(supportTickets);
+  if (isAdminRequest(req)) {
+    return res.json(supportTickets);
+  }
+  const customerAuth = getCustomerAuth(req);
+  if (customerAuth) {
+    return res.json(supportTickets.filter(t => String(t.reporter_phone || '').replace(/\D/g, '').slice(-10) === customerAuth.phone));
+  }
+  return res.json([]);
 });
 
-app.post('/api/support/tickets', (req, res) => {
-  const { reporter_name, reporter_role, reporter_phone, booking_reference, category, subject, description } = req.body;
+app.post('/api/support/tickets', bookingPaymentLimiter, (req, res) => {
+  const { reporter_name, reporter_role, reporter_phone, booking_reference, category, subject, description } = req.body || {};
   const newTicket = {
     id: `tkt-${Date.now().toString().slice(-4)}`,
-    ticket_reference: `TKT-BLR-${Math.floor(1000 + Math.random() * 9000)}`,
-    reporter_name: reporter_name || 'Customer',
-    reporter_role: reporter_role || 'customer',
-    reporter_phone: reporter_phone || '',
-    booking_reference: booking_reference || '',
-    category: category || 'General Help',
-    subject: subject || 'Support Ticket',
-    description: description || '',
+    ticket_reference: `TKT-BLR-${crypto.randomInt(1000, 10000)}`,
+    reporter_name: sanitizeText(reporter_name || 'Customer', 80),
+    reporter_role: reporter_role === 'professional' ? 'professional' : 'customer',
+    reporter_phone: sanitizeText(reporter_phone || '', 20),
+    booking_reference: sanitizeText(booking_reference || '', 40),
+    category: sanitizeText(category || 'General Help', 60),
+    subject: sanitizeText(subject || 'Support Ticket', 120),
+    description: sanitizeText(description || '', 500),
     priority: 'medium',
     status: 'open',
     created_at: new Date().toISOString()
   };
   supportTickets.unshift(newTicket);
+  if (db.addSupportTicket) {
+    try { db.addSupportTicket(newTicket); } catch {}
+  }
   res.status(201).json({ success: true, ticket: newTicket });
 });
 
-app.post('/api/admin/support/resolve', (req, res) => {
-  const { ticket_id, resolution_notes, status } = req.body;
+app.post('/api/admin/support/resolve', verifyAdminAuth, (req, res) => {
+  const { ticket_id, resolution_notes, status } = req.body || {};
   const ticket = supportTickets.find(t => t.id === ticket_id);
   if (!ticket) return res.status(404).json({ error: 'Ticket not found' });
   ticket.status = status || 'resolved';
-  ticket.resolution_notes = resolution_notes || 'Resolved by QuickServe Admin Support Desk';
+  ticket.resolution_notes = sanitizeText(resolution_notes || 'Resolved by QuickServe Admin Support Desk', 300);
   res.json({ success: true, ticket });
 });
 
 // ==========================================
-// 9. PROFESSIONAL PAYOUTS (Section 17)
+// 9. PROFESSIONAL PAYOUTS (Section 17 - Partner Auth Required)
 // ==========================================
-app.post('/api/professionals/:id/withdraw', (req, res) => {
+app.post('/api/professionals/:id/withdraw', bookingPaymentLimiter, (req, res) => {
   const pro = professionals.find(p => p.id === req.params.id);
   if (!pro) return res.status(404).json({ error: 'Professional not found' });
+
+  const partnerAuth = getPartnerAuth(req);
+  if (!isAdminRequest(req) && (!partnerAuth || partnerAuth.partnerId !== pro.id)) {
+    return res.status(403).json({ error: 'Unauthorized: Valid partner session required for payout withdrawal.' });
+  }
 
   const payoutAmount = pro.available_balance;
   if (payoutAmount <= 0) {
@@ -2252,6 +2670,7 @@ app.post('/api/professionals/:id/withdraw', (req, res) => {
 
   pro.available_balance = 0;
   pro.pending_payout = 0;
+  try { db.saveProfessionals(professionals); } catch {}
 
   res.json({
     success: true,
@@ -2261,68 +2680,29 @@ app.post('/api/professionals/:id/withdraw', (req, res) => {
 });
 
 // ==========================================
-// 10. CUSTOMER AUTH & PROFILES
+// 10. CUSTOMER PROFILE UPDATE (Protected by Customer Session)
 // ==========================================
-let customerUsers = {};
-db.getCustomers().forEach(c => {
-  const clean = (c.phone || '').replace(/\D/g, '').slice(-10);
-  if (clean) customerUsers[clean] = c;
-});
-
-app.post('/api/auth/verify-otp', (req, res) => {
-  const { phone, otp, name } = req.body;
-  const cleanPhone = (phone || '').replace(/\D/g, '').slice(-10);
-  if (!customerUsers[cleanPhone]) {
-    customerUsers[cleanPhone] = {
-      id: `cust-${cleanPhone}`,
-      name: name?.trim() || `User +91 ${cleanPhone}`,
-      phone: `+91 ${cleanPhone}`,
-      email: `${cleanPhone}@quickserve.in`,
-      wallet_balance: 250,
-      saved_addresses: []
-    };
-  } else if (name && name.trim()) {
-    customerUsers[cleanPhone].name = name.trim();
-  }
-  db.saveCustomer(customerUsers[cleanPhone]);
-  res.json({
-    success: true,
-    message: 'Mobile verified successfully',
-    user: customerUsers[cleanPhone],
-    token: `token-${cleanPhone}-${Date.now()}`
-  });
-});
-
 app.post('/api/auth/update-profile', (req, res) => {
-  const updated = req.body;
-  const cleanPhone = (updated.phone || '').replace(/\D/g, '').slice(-10);
-  customerUsers[cleanPhone] = {
-    ...(customerUsers[cleanPhone] || {}),
-    ...updated
-  };
-  db.saveCustomer(customerUsers[cleanPhone]);
-  res.json({ success: true, user: customerUsers[cleanPhone] });
-});
+  const updated = req.body || {};
+  const customerAuth = getCustomerAuth(req);
+  if (!customerAuth) {
+    return res.status(401).json({ error: 'Unauthorized: Customer session required.' });
+  }
 
-app.get('/api/auth/me', (req, res) => {
-  const cleanPhone = (req.query.phone || '').replace(/\D/g, '').slice(-10);
-  const user = customerUsers[cleanPhone] || null;
-  res.json({ user });
-});
+  const cleanPhone = customerAuth.phone;
+  let user = customers.find(c => c.id === customerAuth.userId || String(c.phone || '').replace(/\D/g, '').slice(-10) === cleanPhone);
+  if (!user) return res.status(404).json({ error: 'Customer profile not found.' });
 
-// Root Health & Metadata
-app.get('/api/health', (req, res) => {
-  res.json({
-    app: 'QuickServe API',
-    tagline: 'Help, right when you need it.',
-    status: 'ONLINE',
-    version: '1.0.0-production',
-    mvp_mode: {
-      active_services_count: categories.filter(c => c.is_active).length,
-      launch_categories: ['Plumber', 'Electrician', 'Maid / Home Helper', 'Caretaker / Patient Attendant'],
-      launch_city: 'Greater Noida & Delhi-NCR'
-    }
-  });
+  if (updated.name) user.name = sanitizeText(updated.name, 80);
+  if (updated.email) user.email = sanitizeText(updated.email, 100);
+  if (updated.city) user.city = sanitizeText(updated.city, 80);
+  if (updated.gender) user.gender = sanitizeText(updated.gender, 20);
+  if (updated.whatsapp_updates !== undefined) user.whatsapp_updates = Boolean(updated.whatsapp_updates);
+
+  if (db.saveCustomer) {
+    try { db.saveCustomer(user); } catch {}
+  }
+  res.json({ success: true, user });
 });
 
 // 1. API 404 Handler - NEVER return HTML for API requests
@@ -2330,13 +2710,17 @@ app.use('/api', (req, res) => {
   res.status(404).json({ error: `API route not found: ${req.method} ${req.originalUrl}` });
 });
 
-// 2. Global API Error Handler - Always return JSON for /api errors (e.g. malformed body, syntax errors)
+// 2. Global API Error Handler - Sanitized errors (No stack traces leaked!)
 app.use((err, req, res, next) => {
   console.error('API Error:', err.message);
+  const status = err.status || (err.message?.includes('CORS') ? 403 : 500);
+  const safeMessage = process.env.NODE_ENV === 'production' && status === 500
+    ? 'Internal Server Error'
+    : (err.message || 'Request failed');
   if (req.originalUrl && req.originalUrl.startsWith('/api')) {
-    return res.status(err.status || 500).json({ error: err.message || 'Internal Server Error' });
+    return res.status(status).json({ error: safeMessage });
   }
-  res.status(err.status || 500).send(err.message);
+  res.status(status).send(safeMessage);
 });
 
 // 3. Catch-all fallback route to serve React SPA for browser page navigation

@@ -5,6 +5,7 @@ import {
   Headphones, ChevronRight, DownloadCloud, Sparkles, 
   ArrowLeft, LogIn, ShieldAlert
 } from 'lucide-react';
+import { useBackHandler } from '../utils/backStack';
 
 interface CleanProfileViewProps {
   currentUser: CustomerUser;
@@ -26,6 +27,8 @@ export const CleanProfileView: React.FC<CleanProfileViewProps> = ({
   onNavigateHome
 }) => {
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
+  useBackHandler(showLogoutConfirm, () => setShowLogoutConfirm(false), 'profile-logout-confirm');
 
   // Check if current user is an unauthenticated guest
   const isGuest = !currentUser.phone || 

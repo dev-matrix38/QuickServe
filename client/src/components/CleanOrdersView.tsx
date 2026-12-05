@@ -14,6 +14,7 @@ import { LiveTrackingModal } from './LiveTrackingModal';
 import { RazorpayModal } from './RazorpayModal';
 import { BrandLogo } from './BrandLogo';
 import { professionalHomeServices } from '../data/homeServices';
+import { useBackHandler } from '../utils/backStack';
 
 interface CleanOrdersViewProps {
   bookings: Booking[];
@@ -102,6 +103,25 @@ export const CleanOrdersView: React.FC<CleanOrdersViewProps> = ({
 
   // Feature 5: Direct UPI Payment Modal State
   const [selectedBookingForPayment, setSelectedBookingForPayment] = useState<Booking | null>(null);
+
+  // Step-by-step LIFO back stack for Orders filters and every nested order modal
+  useBackHandler(
+    orderFilter !== 'all' || orderSearchQuery.trim() !== '',
+    () => {
+      if (orderSearchQuery.trim()) {
+        setOrderSearchQuery('');
+      } else {
+        setOrderFilter('all');
+      }
+    },
+    'orders-filter-search'
+  );
+  useBackHandler(Boolean(selectedBookingForCancel), () => setSelectedBookingForCancel(null), 'orders-cancel-modal');
+  useBackHandler(Boolean(selectedBookingForReview), () => setSelectedBookingForReview(null), 'orders-review-modal');
+  useBackHandler(Boolean(selectedBookingForInvoice), () => setSelectedBookingForInvoice(null), 'orders-invoice-modal');
+  useBackHandler(Boolean(selectedBookingForTracking), () => setSelectedBookingForTracking(null), 'orders-tracking-modal');
+  useBackHandler(Boolean(selectedBookingForPayment), () => setSelectedBookingForPayment(null), 'orders-payment-modal');
+  useBackHandler(Boolean(viewPhotoUrl), () => setViewPhotoUrl(null), 'orders-photo-modal');
 
   // Service thumbnail helper matching Photo 2
   const getServiceThumbnail = (title?: string, photo?: string | null) => {

@@ -12,8 +12,17 @@ import {
   Trash2, DollarSign, ArrowUpRight, Share2, Copy, Radio
 } from 'lucide-react';
 import { Booking, Professional, ServiceCategory, ServiceZone } from '../types';
-import { API_BASE } from '../api';
+import {
+  API_BASE,
+  adminLogin,
+  checkAdminSession,
+  clearAdminToken,
+  getAdminAuthHeaders,
+  getAdminToken,
+  changeAdminPin
+} from '../api';
 import { AdminFlightControl } from './AdminFlightControl';
+import { useBackHandler } from '../utils/backStack';
 
 interface AdminDashboardProps {
   categories?: ServiceCategory[];
@@ -55,44 +64,80 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     'certificates' | 'products' | 'add_product' | 'users' | 'offers' | 
     'contacts' | 'blogs' | 'settings' | 'assign_work'
   >('flight_control');
+  const [adminNavHistory, setAdminNavHistory] = useState<Array<
+    'orders' | 'flight_control' | 'dashboard' | 'categories' | 'brands' | 'trademarks' | 
+    'certificates' | 'products' | 'add_product' | 'users' | 'offers' | 
+    'contacts' | 'blogs' | 'settings' | 'assign_work'
+  >>([]);
+
+  const navigateAdminNav = (
+    nextNav:
+      | 'orders' | 'flight_control' | 'dashboard' | 'categories' | 'brands' | 'trademarks'
+      | 'certificates' | 'products' | 'add_product' | 'users' | 'offers'
+      | 'contacts' | 'blogs' | 'settings' | 'assign_work'
+  ) => {
+    if (nextNav === activeNav) {
+      setIsSidebarOpen(false);
+      return;
+    }
+    if (nextNav === 'flight_control') {
+      setAdminNavHistory([]);
+      setActiveNav('flight_control');
+    } else {
+      setAdminNavHistory(prev => [...prev.slice(-12), activeNav]);
+      setActiveNav(nextNav);
+    }
+    setIsSidebarOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isStoreSettingsOpen, setIsStoreSettingsOpen] = useState(true);
 
-  // Master Admin Authentication Gate (PIN 2026)
-  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(() => {
-    try {
-      return sessionStorage.getItem('quickserve_admin_authenticated') === 'true';
-    } catch (e) {
-      return false;
-    }
-  });
+  // Cryptographic Server-Verified Master Admin Gate (No Hardcoded PINs on Client)
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(false);
+  const [isVerifyingPin, setIsVerifyingPin] = useState<boolean>(false);
   const [adminPinInput, setAdminPinInput] = useState('');
   const [adminPinError, setAdminPinError] = useState('');
-  const [showPinGateModal, setShowPinGateModal] = useState<boolean>(() => {
-    try {
-      return sessionStorage.getItem('quickserve_admin_authenticated') !== 'true';
-    } catch (e) {
-      return true;
-    }
-  });
+  const [showPinGateModal, setShowPinGateModal] = useState<boolean>(true);
+  const [newAdminPinInput, setNewAdminPinInput] = useState('');
 
-  const handleVerifyMasterPin = (pinToTest?: string) => {
-    const pin = (pinToTest !== undefined ? pinToTest : adminPinInput).trim();
+  useEffect(() => {
+    let active = true;
+    if (getAdminToken()) {
+      checkAdminSession().then(valid => {
+        if (!active) return;
+        if (valid) {
+          setIsAdminAuthenticated(true);
+          setShowPinGateModal(false);
+          loadAllAdminData();
+        } else {
+          setIsAdminAuthenticated(false);
+          setShowPinGateModal(true);
+        }
+      });
+    }
+    return () => { active = false; };
+  }, []);
+
+  const handleVerifyMasterPin = async () => {
+    const pin = adminPinInput.trim();
     if (!pin) {
       setAdminPinError('Please enter Master Admin PIN.');
       return;
     }
-    const validPins = ['2026', '9570', '151834', '1518', 'admin'];
-    if (validPins.includes(pin)) {
+    setIsVerifyingPin(true);
+    setAdminPinError('');
+    try {
+      await adminLogin(pin);
       setIsAdminAuthenticated(true);
       setShowPinGateModal(false);
-      setAdminPinError('');
-      sessionStorage.setItem('quickserve_admin_authenticated', 'true');
-      sessionStorage.setItem('quickserve_admin_pin', pin);
+      setAdminPinInput('');
       loadAllAdminData();
-    } else {
-      setAdminPinError('Invalid Admin PIN! Access denied.');
+    } catch (err: any) {
+      setAdminPinError(err.message || 'Invalid Admin PIN! Access denied.');
+    } finally {
+      setIsVerifyingPin(false);
     }
   };
 
@@ -100,8 +145,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setIsAdminAuthenticated(false);
     setShowPinGateModal(true);
     setAdminPinInput('');
-    sessionStorage.removeItem('quickserve_admin_authenticated');
-    sessionStorage.removeItem('quickserve_admin_pin');
+    clearAdminToken();
+  };
+
+  const handleChangeAdminPin = async () => {
+    if (newAdminPinInput.trim().length < 4) {
+      alert('New Admin PIN must be at least 4 characters.');
+      return;
+    }
+    try {
+      await changeAdminPin(newAdminPinInput.trim());
+      setNewAdminPinInput('');
+      setActionSuccessMsg('Master Admin PIN updated & cryptographically hashed on server!');
+      setTimeout(() => setActionSuccessMsg(''), 4000);
+    } catch (err: any) {
+      alert(err.message || 'Failed to update PIN');
+    }
   };
 
   // Data States
@@ -126,6 +185,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [congratsModalPro, setCongratsModalPro] = useState<Professional | null>(null);
   const [copiedCongrats, setCopiedCongrats] = useState(false);
 
+  // Strict LIFO Multi-Step Back Navigation inside Admin Console
+  useBackHandler(
+    adminNavHistory.length > 0 || activeNav !== 'flight_control',
+    () => {
+      if (adminNavHistory.length > 0) {
+        const prev = adminNavHistory[adminNavHistory.length - 1];
+        setAdminNavHistory(h => h.slice(0, -1));
+        setActiveNav(prev);
+      } else {
+        setActiveNav('flight_control');
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    'admin-nav-history'
+  );
+
+  useBackHandler(isSidebarOpen, () => setIsSidebarOpen(false), 'admin-sidebar');
+  useBackHandler(Boolean(selectedBookingForDetails), () => setSelectedBookingForDetails(null), 'admin-booking-details');
+  useBackHandler(Boolean(assignPartnerModalBooking), () => setAssignPartnerModalBooking(null), 'admin-assign-modal');
+  useBackHandler(Boolean(congratsModalPro), () => setCongratsModalPro(null), 'admin-congrats-modal');
+  useBackHandler(Boolean(previewDocUrl), () => setPreviewDocUrl(null), 'admin-preview-doc');
+
   // Add Product / Service Form State (Matching Photo 2)
   const [newServiceName, setNewServiceName] = useState('');
   const [newServiceCategory, setNewServiceCategory] = useState('plumber');
@@ -142,15 +223,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [assignWorkAmount, setAssignWorkAmount] = useState('350');
   const [assignWorkTargetProId, setAssignWorkTargetProId] = useState('');
 
-  // Fetch / Sync Backend Data
+  // Fetch / Sync Backend Data (Authenticated Admin Only)
   const loadAllAdminData = async () => {
+    if (!getAdminToken()) return;
     setIsLoading(true);
     try {
+      const authHeaders = getAdminAuthHeaders();
       const [bkRes, proRes, catRes] = await Promise.all([
-        fetch(`${API_BASE}/bookings`).then(r => r.ok ? r.json() : []).catch(() => []),
-        fetch(`${API_BASE}/admin/partners`, {
-          headers: { 'x-admin-pin': '2026' }
-        }).then(r => r.ok ? r.json() : []).catch(() => []),
+        fetch(`${API_BASE}/bookings`, { headers: authHeaders }).then(r => r.ok ? r.json() : []).catch(() => []),
+        fetch(`${API_BASE}/admin/partners`, { headers: authHeaders }).then(r => r.ok ? r.json() : []).catch(() => []),
         fetch(`${API_BASE}/categories?all=true`).then(r => r.ok ? r.json() : { categories: [] }).catch(() => ({ categories: [] }))
       ]);
 
@@ -171,18 +252,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   useEffect(() => {
-    loadAllAdminData();
-    // Auto-refresh polling every 30s
-    const timer = setInterval(loadAllAdminData, 30000);
-    return () => clearInterval(timer);
-  }, []);
+    if (isAdminAuthenticated) {
+      loadAllAdminData();
+      const timer = setInterval(loadAllAdminData, 30000);
+      return () => clearInterval(timer);
+    }
+  }, [isAdminAuthenticated]);
 
   // Update Booking Status
   const handleUpdateBookingStatus = async (bookingId: string, newStatus: string) => {
     try {
       const res = await fetch(`${API_BASE}/bookings/${bookingId}/status`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...getAdminAuthHeaders()
+        },
         body: JSON.stringify({ status: newStatus })
       });
       if (res.ok) {
@@ -205,7 +290,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'x-admin-pin': '2026'
+            ...getAdminAuthHeaders()
           },
           body: JSON.stringify({
             booking_id: assignPartnerModalBooking.id,
@@ -218,7 +303,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       } else if (customDeliveryIdInput.trim()) {
         const res = await fetch(`${API_BASE}/bookings/${assignPartnerModalBooking.id}/status`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...getAdminAuthHeaders()
+          },
           body: JSON.stringify({
             status: 'partner_assigned',
             professional_name: `Express Courier (${customDeliveryIdInput.trim()})`,
@@ -246,7 +334,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-admin-pin': '2026'
+          ...getAdminAuthHeaders()
         },
         body: JSON.stringify({ action, notes })
       });
@@ -281,7 +369,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-admin-pin': '2026'
+          ...getAdminAuthHeaders()
         },
         body: JSON.stringify({
           professional_id: assignWorkTargetProId,
@@ -300,7 +388,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         setAssignWorkCustName('');
         setAssignWorkCustPhone('');
         setAssignWorkAddress('');
-        setActiveNav('orders');
+        navigateAdminNav('orders');
         loadAllAdminData();
       }
     } catch (e) {
@@ -512,7 +600,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="space-y-1">
               <button
                 type="button"
-                onClick={() => { setActiveNav('flight_control'); setIsSidebarOpen(false); }}
+                onClick={() => navigateAdminNav('flight_control')}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition-all cursor-pointer ${
                   activeNav === 'flight_control'
                     ? 'bg-gradient-to-r from-[#2A1728] to-[#1E1120] border-l-4 border-[#E11D48] text-[#F43F5E] font-bold shadow-xs'
@@ -530,7 +618,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <button
                 type="button"
-                onClick={() => { setActiveNav('dashboard'); setIsSidebarOpen(false); }}
+                onClick={() => navigateAdminNav('dashboard')}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors cursor-pointer ${
                   activeNav === 'dashboard'
                     ? 'bg-[#E11D48]/15 text-[#F43F5E] font-bold'
@@ -551,7 +639,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="space-y-1">
               <button
                 type="button"
-                onClick={() => { setActiveNav('categories'); setIsSidebarOpen(false); }}
+                onClick={() => navigateAdminNav('categories')}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors cursor-pointer ${
                   activeNav === 'categories'
                     ? 'bg-[#E11D48]/15 text-[#F43F5E] font-bold'
@@ -564,7 +652,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <button
                 type="button"
-                onClick={() => { setActiveNav('brands'); setIsSidebarOpen(false); }}
+                onClick={() => navigateAdminNav('brands')}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors cursor-pointer ${
                   activeNav === 'brands'
                     ? 'bg-[#E11D48]/15 text-[#F43F5E] font-bold'
@@ -577,7 +665,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <button
                 type="button"
-                onClick={() => { setActiveNav('trademarks'); setIsSidebarOpen(false); }}
+                onClick={() => navigateAdminNav('trademarks')}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors cursor-pointer ${
                   activeNav === 'trademarks'
                     ? 'bg-[#E11D48]/15 text-[#F43F5E] font-bold'
@@ -590,7 +678,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <button
                 type="button"
-                onClick={() => { setActiveNav('certificates'); setIsSidebarOpen(false); }}
+                onClick={() => navigateAdminNav('certificates')}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition-colors cursor-pointer ${
                   activeNav === 'certificates'
                     ? 'bg-[#E11D48]/15 text-[#F43F5E] font-bold'
@@ -610,7 +698,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <button
                 type="button"
-                onClick={() => { setActiveNav('products'); setIsSidebarOpen(false); }}
+                onClick={() => navigateAdminNav('products')}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors cursor-pointer ${
                   activeNav === 'products'
                     ? 'bg-[#E11D48]/15 text-[#F43F5E] font-bold'
@@ -623,7 +711,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <button
                 type="button"
-                onClick={() => { setActiveNav('add_product'); setIsSidebarOpen(false); }}
+                onClick={() => navigateAdminNav('add_product')}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors cursor-pointer ${
                   activeNav === 'add_product'
                     ? 'bg-[#E11D48]/15 text-[#F43F5E] font-bold'
@@ -637,7 +725,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               {/* ORDERS TAB (ACTIVE HIGHLIGHT MATCHING PHOTO 1) */}
               <button
                 type="button"
-                onClick={() => { setActiveNav('orders'); setIsSidebarOpen(false); }}
+                onClick={() => navigateAdminNav('orders')}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition-all cursor-pointer ${
                   activeNav === 'orders'
                     ? 'bg-[#2A1728] border-l-4 border-[#E11D48] text-[#F43F5E] font-bold shadow-xs'
@@ -655,7 +743,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <button
                 type="button"
-                onClick={() => { setActiveNav('assign_work'); setIsSidebarOpen(false); }}
+                onClick={() => navigateAdminNav('assign_work')}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors cursor-pointer ${
                   activeNav === 'assign_work'
                     ? 'bg-[#E11D48]/15 text-[#F43F5E] font-bold'
@@ -668,7 +756,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <button
                 type="button"
-                onClick={() => { setActiveNav('users'); setIsSidebarOpen(false); }}
+                onClick={() => navigateAdminNav('users')}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors cursor-pointer ${
                   activeNav === 'users'
                     ? 'bg-[#E11D48]/15 text-[#F43F5E] font-bold'
@@ -681,7 +769,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <button
                 type="button"
-                onClick={() => { setActiveNav('offers'); setIsSidebarOpen(false); }}
+                onClick={() => navigateAdminNav('offers')}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors cursor-pointer ${
                   activeNav === 'offers'
                     ? 'bg-[#E11D48]/15 text-[#F43F5E] font-bold'
@@ -694,7 +782,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <button
                 type="button"
-                onClick={() => { setActiveNav('contacts'); setIsSidebarOpen(false); }}
+                onClick={() => navigateAdminNav('contacts')}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors cursor-pointer ${
                   activeNav === 'contacts'
                     ? 'bg-[#E11D48]/15 text-[#F43F5E] font-bold'
@@ -715,7 +803,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="space-y-1">
               <button
                 type="button"
-                onClick={() => { setActiveNav('blogs'); setIsSidebarOpen(false); }}
+                onClick={() => navigateAdminNav('blogs')}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors cursor-pointer ${
                   activeNav === 'blogs'
                     ? 'bg-[#E11D48]/15 text-[#F43F5E] font-bold'
@@ -761,7 +849,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <button
                       key={subItem.label}
                       type="button"
-                      onClick={() => { setActiveNav('settings'); setIsSidebarOpen(false); }}
+                      onClick={() => navigateAdminNav('settings')}
                       className="w-full flex items-center gap-2.5 px-3 py-2 text-[11px] text-slate-400 hover:text-slate-100 hover:bg-[#131B2E] rounded-lg transition-colors cursor-pointer text-left truncate"
                     >
                       <subItem.icon className="w-3 h-3 text-slate-500 shrink-0" />
@@ -1383,7 +1471,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setActiveNav('orders')}
+                    onClick={() => navigateAdminNav('orders')}
                     className="px-3.5 py-2 bg-[#131B2E] hover:bg-[#1A253E] border border-[#1F293D] rounded-xl text-xs font-semibold text-slate-300 transition-colors cursor-pointer"
                   >
                     ← Back to All Orders
@@ -1405,7 +1493,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     onClick={() => {
                       setActionSuccessMsg(`Service "${newServiceName || 'New Service'}" published live across all hubs!`);
                       setTimeout(() => setActionSuccessMsg(''), 4000);
-                      setActiveNav('orders');
+                      navigateAdminNav('orders');
                     }}
                     className="px-5 py-2 bg-gradient-to-r from-[#E11D48] to-rose-600 hover:from-[#F43F5E] hover:to-rose-500 text-white text-xs font-bold rounded-xl shadow-lg active:scale-95 transition-all cursor-pointer"
                   >
@@ -1800,6 +1888,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     Save All Settings
                   </button>
                 </div>
+
+                {/* Security: Change Master Admin PIN */}
+                <div className="mt-6 pt-5 border-t border-[#1F293D] space-y-3">
+                  <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                    <Lock className="w-4 h-4 text-emerald-400" />
+                    <span>Security: Change Master Admin PIN / Password</span>
+                  </h4>
+                  <p className="text-[11px] text-slate-400">
+                    Update your console password anytime. Stored cryptographically hashed with salted scrypt on the backend.
+                  </p>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="password"
+                      value={newAdminPinInput}
+                      onChange={(e) => setNewAdminPinInput(e.target.value)}
+                      placeholder="Enter new strong PIN or Password (min 4 chars)"
+                      className="flex-1 px-3.5 py-2 bg-[#0E1524] border border-[#1F293D] rounded-xl text-white font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleChangeAdminPin}
+                      className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl cursor-pointer active:scale-95"
+                    >
+                      Update PIN
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -2035,7 +2150,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       {/* ======================================================== */}
-      {/* MASTER ADMIN PIN GATE MODAL (PIN: 2026)                  */}
+      {/* MASTER ADMIN PIN GATE MODAL (SERVER CRYPTO VERIFIED)     */}
       {/* ======================================================== */}
       {(!isAdminAuthenticated || showPinGateModal) && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-fadeIn">
@@ -2049,7 +2164,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 QuickServe Admin Console
               </h2>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Restricted Enterprise Access. Enter your Master Admin PIN to unlock full administrative controls.
+                Restricted Enterprise Access. Enter your Master Admin PIN to authenticate securely with the backend server.
               </p>
             </div>
 
@@ -2069,7 +2184,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     setAdminPinInput(e.target.value);
                     if (adminPinError) setAdminPinError('');
                   }}
-                  placeholder="Enter Master PIN (Default: 2026)"
+                  placeholder="Enter Master Admin PIN"
                   className="w-full px-4 py-3 bg-[#090D16] border border-[#22304A] focus:border-[#E11D48] rounded-xl text-white text-center text-lg tracking-widest outline-hidden transition-colors"
                 />
 
@@ -2078,21 +2193,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     {adminPinError}
                   </p>
                 )}
-              </div>
-
-              {/* 1-tap fast unlock button for instant convenience */}
-              <div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAdminPinInput('2026');
-                    handleVerifyMasterPin('2026');
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1A253D] hover:bg-[#223253] border border-[#2B3C61] rounded-full text-[11px] font-mono text-pink-300 transition-colors cursor-pointer"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Fast Unlock: Click to enter PIN 2026</span>
-                </button>
               </div>
 
               <div className="flex gap-2.5 pt-2">
@@ -2106,9 +2206,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                 <button
                   type="submit"
-                  className="flex-1 py-3 bg-gradient-to-r from-[#E11D48] to-rose-600 hover:from-rose-600 hover:to-rose-700 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-rose-950/40 cursor-pointer active:scale-95"
+                  disabled={isVerifyingPin}
+                  className="flex-1 py-3 bg-gradient-to-r from-[#E11D48] to-rose-600 hover:from-rose-600 hover:to-rose-700 disabled:opacity-60 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-rose-950/40 cursor-pointer active:scale-95"
                 >
-                  Unlock Console &rarr;
+                  {isVerifyingPin ? 'Verifying...' : 'Unlock Console →'}
                 </button>
               </div>
             </form>

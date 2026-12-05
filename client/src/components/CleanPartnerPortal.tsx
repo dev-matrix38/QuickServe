@@ -11,7 +11,17 @@ import {
   MessageCircle, ExternalLink, Share2
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
-import { API_BASE } from '../api';
+import {
+  API_BASE,
+  adminLogin,
+  checkAdminSession,
+  clearAdminToken,
+  getAdminAuthHeaders,
+  getAdminToken,
+  getPartnerAuthHeaders,
+  setPartnerToken
+} from '../api';
+import { useBackHandler } from '../utils/backStack';
 
 // Safe URL normalizer to prevent double /api/ prefixes
 const apiUrl = (path: string) => {
@@ -92,6 +102,7 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
 
   // Dashboard State
   const [activeTab, setActiveTab] = useState<'jobs' | 'earnings' | 'profile'>('jobs');
+  const [partnerTabHistory, setPartnerTabHistory] = useState<Array<'jobs' | 'earnings' | 'profile'>>([]);
   const [jobs, setJobs] = useState<Booking[]>([]);
   const [isLoadingJobs, setIsLoadingJobs] = useState(false);
   const [actionSuccessMsg, setActionSuccessMsg] = useState('');
@@ -102,21 +113,32 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
   const [isSettlingDues, setIsSettlingDues] = useState(false);
   const [settleMsg, setSettleMsg] = useState({ text: '', isError: false });
 
-  // Admin Verification Desk State - PIN Protected
-  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(() => {
-    return sessionStorage.getItem('quickserve_admin_authenticated') === 'true';
-  });
+  // Admin Verification Desk State - Server Token Protected (No Client PINs)
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
   const [showAdminPinModal, setShowAdminPinModal] = useState(false);
   const [adminPinInput, setAdminPinInput] = useState('');
   const [adminPinError, setAdminPinError] = useState('');
-  const [showAdminDesk, setShowAdminDesk] = useState(
-    initialShowAdminDesk && (sessionStorage.getItem('quickserve_admin_authenticated') === 'true')
-  );
+  const [showAdminDesk, setShowAdminDesk] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (getAdminToken()) {
+      checkAdminSession().then((valid) => {
+        if (!active) return;
+        setIsAdminAuthenticated(valid);
+        if (valid && initialShowAdminDesk) {
+          setShowAdminDesk(true);
+        }
+      });
+    }
+    return () => { active = false; };
+  }, [initialShowAdminDesk]);
   const [pendingPartners, setPendingPartners] = useState<Professional[]>([]);
   const [allPartners, setAllPartners] = useState<Professional[]>([]);
   const [isLoadingAdminDesk, setIsLoadingAdminDesk] = useState(false);
   const [adminActionLoadingId, setAdminActionLoadingId] = useState<string | null>(null);
   const [adminTab, setAdminTab] = useState<'pending' | 'audit_history' | 'live_roster' | 'assign_work'>('pending');
+  const [adminTabHistory, setAdminTabHistory] = useState<Array<'pending' | 'audit_history' | 'live_roster' | 'assign_work'>>([]);
   const [auditFilter, setAuditFilter] = useState<'all' | 'verified' | 'rejected' | 'pending'>('all');
   const [adminSearchQuery, setAdminSearchQuery] = useState('');
   const [previewDocUrl, setPreviewDocUrl] = useState<{ title: string; url: string } | null>(null);
@@ -212,37 +234,85 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
     setTimeout(() => setActionSuccessMsg(''), 3000);
   };
 
-  // Hardware Back Button Handler for 3-button navigation
-  useEffect(() => {
-    const handleHardwareBack = (e: any) => {
-      if (previewDocUrl) {
-        setPreviewDocUrl(null);
-        if (e && typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
-      } else if (otpModalJob) {
-        setOtpModalJob(null);
-        if (e && typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
-      } else if (showAdminPinModal) {
-        setShowAdminPinModal(false);
-        if (e && typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
-      } else if (showAdminDesk) {
-        setShowAdminDesk(false);
-        if (e && typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+  // Smooth hierarchical tab navigation helpers for multi-step Back-Stack
+  const navigatePartnerTab = (nextTab: 'jobs' | 'earnings' | 'profile') => {
+    if (nextTab === activeTab) return;
+    if (nextTab === 'jobs') {
+      setPartnerTabHistory([]);
+      setActiveTab('jobs');
+    } else {
+      setPartnerTabHistory(prev => [...prev.slice(-10), activeTab]);
+      setActiveTab(nextTab);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const navigateAdminTab = (nextTab: 'pending' | 'audit_history' | 'live_roster' | 'assign_work') => {
+    if (nextTab === adminTab) return;
+    if (nextTab === 'pending') {
+      setAdminTabHistory([]);
+      setAdminTab('pending');
+    } else {
+      setAdminTabHistory(prev => [...prev.slice(-10), adminTab]);
+      setAdminTab(nextTab);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Multi-step LIFO Back-Stack Handlers (pop deepest modal -> nested tab -> Admin Desk -> Partner tab -> Exit portal)
+  useBackHandler(
+    Boolean(partnerProfile) && (partnerTabHistory.length > 0 || activeTab !== 'jobs'),
+    () => {
+      if (partnerTabHistory.length > 0) {
+        const prev = partnerTabHistory[partnerTabHistory.length - 1];
+        setPartnerTabHistory(h => h.slice(0, -1));
+        setActiveTab(prev);
       } else {
-        onBackToCustomer();
+        setActiveTab('jobs');
       }
-    };
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    'partner-active-tab'
+  );
 
-    window.addEventListener('hardwareBackButton', handleHardwareBack);
-    return () => {
-      window.removeEventListener('hardwareBackButton', handleHardwareBack);
-    };
-  }, [previewDocUrl, otpModalJob, showAdminPinModal, showAdminDesk, onBackToCustomer]);
+  useBackHandler(
+    showAdminDesk,
+    () => {
+      setShowAdminDesk(false);
+      setAdminTab('pending');
+      setAdminTabHistory([]);
+    },
+    'partner-admin-desk'
+  );
 
-  // Fetch jobs
+  useBackHandler(
+    showAdminDesk && (adminTabHistory.length > 0 || adminTab !== 'pending'),
+    () => {
+      if (adminTabHistory.length > 0) {
+        const prev = adminTabHistory[adminTabHistory.length - 1];
+        setAdminTabHistory(h => h.slice(0, -1));
+        setAdminTab(prev);
+      } else {
+        setAdminTab('pending');
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    'partner-admin-tab'
+  );
+
+  useBackHandler(showAdminPinModal, () => setShowAdminPinModal(false), 'partner-admin-pin');
+  useBackHandler(Boolean(otpModalJob), () => setOtpModalJob(null), 'partner-otp-modal');
+  useBackHandler(Boolean(rejectModalPro), () => setRejectModalPro(null), 'partner-reject-modal');
+  useBackHandler(Boolean(congratsModalData), () => setCongratsModalData(null), 'partner-congrats-modal');
+  useBackHandler(Boolean(previewDocUrl), () => setPreviewDocUrl(null), 'partner-preview-doc');
+
+  // Fetch jobs (Sends Partner or Admin Auth Headers)
   const fetchPartnerJobs = async () => {
     setIsLoadingJobs(true);
     try {
-      const res = await fetch(apiUrl('/bookings'));
+      const query = partnerProfile?.id ? `?pro_id=${encodeURIComponent(partnerProfile.id)}` : '';
+      const headers = getAdminToken() ? getAdminAuthHeaders() : getPartnerAuthHeaders();
+      const res = await fetch(apiUrl(`/bookings${query}`), { headers });
       if (res.ok) {
         const allBookings: Booking[] = await res.json();
         if (partnerProfile) {
@@ -264,14 +334,15 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
     }
   };
 
-  // Fetch Admin Verification Data (Protected by Admin PIN)
+  // Fetch Admin Verification Data (Strictly Protected by Signed Admin Token)
   const fetchAdminVerifications = async () => {
+    if (!getAdminToken()) return;
     setIsLoadingAdminDesk(true);
-    const pin = sessionStorage.getItem('quickserve_admin_pin') || '9570';
     try {
+      const authHeaders = getAdminAuthHeaders();
       const [pendingRes, allRes] = await Promise.all([
-        fetch(apiUrl('/admin/verifications'), { headers: { 'x-admin-pin': pin } }),
-        fetch(apiUrl('/admin/partners'))
+        fetch(apiUrl('/admin/verifications'), { headers: authHeaders }),
+        fetch(apiUrl('/admin/partners'), { headers: authHeaders })
       ]);
 
       let pendingList: Professional[] = [];
@@ -284,7 +355,6 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
         setAllPartners(Array.isArray(list) ? list : []);
       }
 
-      // If current active partner is pending review, guarantee they appear in audit list
       if (partnerProfile && partnerProfile.verification_state === 'pending') {
         const exists = pendingList.some(p => p.id === partnerProfile.id || p.phone === partnerProfile.phone);
         if (!exists) {
@@ -310,41 +380,22 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
       return;
     }
 
-    // Direct Instant Verification for Authorized Master Admin PINs (9570, 151834)
-    if (cleanPin === '9570' || cleanPin === '151834') {
+    try {
+      await adminLogin(cleanPin);
       setIsAdminAuthenticated(true);
-      sessionStorage.setItem('quickserve_admin_authenticated', 'true');
-      sessionStorage.setItem('quickserve_admin_pin', cleanPin);
       setShowAdminPinModal(false);
       setShowAdminDesk(true);
-      fetchAdminVerifications();
-      return;
-    }
-
-    try {
-      const res = await fetch(apiUrl('/admin/verifications'), {
-        headers: { 'x-admin-pin': cleanPin }
-      });
-      if (res.ok) {
-        setIsAdminAuthenticated(true);
-        sessionStorage.setItem('quickserve_admin_authenticated', 'true');
-        sessionStorage.setItem('quickserve_admin_pin', cleanPin);
-        setShowAdminPinModal(false);
-        setShowAdminDesk(true);
-        const data = await res.json();
-        setPendingPartners(Array.isArray(data) ? data : []);
-      } else {
-        setAdminPinError('Galat Admin PIN! Access Denied (Only for Authorized Admin).');
-      }
-    } catch (err) {
-      setAdminPinError('Galat Admin PIN! Access Denied (Only for Authorized Admin).');
+      setAdminPinError('');
+      setAdminPinInput('');
+      await fetchAdminVerifications();
+    } catch (err: any) {
+      setAdminPinError(err.message || 'Galat Admin PIN! Access Denied (Only for Authorized Admin).');
     }
   };
 
   const handleLockAdminDesk = () => {
     setIsAdminAuthenticated(false);
-    sessionStorage.removeItem('quickserve_admin_authenticated');
-    sessionStorage.removeItem('quickserve_admin_pin');
+    clearAdminToken();
     setShowAdminDesk(false);
     setActionSuccessMsg('Admin desk locked & session closed.');
     setTimeout(() => setActionSuccessMsg(''), 3000);
@@ -354,8 +405,10 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
     if (partnerProfile) {
       fetchPartnerJobs();
     }
-    fetchAdminVerifications();
-  }, [partnerProfile]);
+    if (isAdminAuthenticated) {
+      fetchAdminVerifications();
+    }
+  }, [partnerProfile, isAdminAuthenticated]);
 
   // Partner Registration Handler
   const handleRegisterPartner = async (e: React.FormEvent) => {
@@ -409,6 +462,7 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
         if (res.ok) {
           const data = await res.json();
           pro = data.professional;
+          if (data.token) setPartnerToken(data.token);
         }
       } catch (networkErr) {
         console.warn('Backend offline or slow, using offline fallback', networkErr);
@@ -497,7 +551,6 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
   // Admin Action: Approve or Reject Partner with instant notification dispatch
   const handleAdminAction = async (proId: string, action: 'approve' | 'reject', customNotes?: string) => {
     setAdminActionLoadingId(proId);
-    const pin = sessionStorage.getItem('quickserve_admin_pin') || '9570';
     try {
       const defaultNotes = action === 'approve'
         ? 'All documents and background checks have been verified and approved. Welcome aboard!'
@@ -513,7 +566,7 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
           method: 'POST',
           headers: { 
             'Content-Type': 'application/json',
-            'x-admin-pin': pin
+            ...getAdminAuthHeaders()
           },
           body: JSON.stringify({ 
             action,
@@ -607,14 +660,13 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
     }
 
     setIsAssigningWork(true);
-    const pin = sessionStorage.getItem('quickserve_admin_pin') || '9570';
     try {
       const selectedPro = allPartners.find(p => p.id === assignSelectedProId);
       const res = await fetch(apiUrl('/admin/assign-work'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-admin-pin': pin
+          ...getAdminAuthHeaders()
         },
         body: JSON.stringify({
           professional_id: assignSelectedProId,
@@ -653,13 +705,12 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
 
   // Assign Existing Customer Booking to Official
   const handleAdminAssignExistingBooking = async (bookingId: string, proId: string) => {
-    const pin = sessionStorage.getItem('quickserve_admin_pin') || '9570';
     try {
       const res = await fetch(apiUrl('/admin/assign-booking'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-admin-pin': pin
+          ...getAdminAuthHeaders()
         },
         body: JSON.stringify({ booking_id: bookingId, professional_id: proId })
       });
@@ -724,7 +775,10 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
     try {
       const res = await fetch(apiUrl(`/professionals/${partnerProfile.id}/settle-dues`), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...getPartnerAuthHeaders()
+        },
         body: JSON.stringify({ amount, upi_utr: clean })
       });
       const data = await res.json();
@@ -928,7 +982,7 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
               <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setAdminTab('pending')}
+                  onClick={() => navigateAdminTab('pending')}
                   className={`px-3.5 py-2 text-xs font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer ${
                     adminTab === 'pending'
                       ? 'bg-[#0F172A] text-white shadow-xs'
@@ -944,7 +998,7 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setAdminTab('audit_history')}
+                  onClick={() => navigateAdminTab('audit_history')}
                   className={`px-3.5 py-2 text-xs font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer ${
                     adminTab === 'audit_history'
                       ? 'bg-[#0F172A] text-white shadow-xs'
@@ -960,7 +1014,7 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setAdminTab('live_roster')}
+                  onClick={() => navigateAdminTab('live_roster')}
                   className={`px-3.5 py-2 text-xs font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer ${
                     adminTab === 'live_roster'
                       ? 'bg-[#0F172A] text-white shadow-xs'
@@ -976,7 +1030,7 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setAdminTab('assign_work')}
+                  onClick={() => navigateAdminTab('assign_work')}
                   className={`px-3.5 py-2 text-xs font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer ${
                     adminTab === 'assign_work'
                       ? 'bg-pink-600 text-white shadow-xs'
@@ -1613,7 +1667,7 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
                                   {isPending && (
                                     <button
                                       type="button"
-                                      onClick={() => setAdminTab('pending')}
+                                      onClick={() => navigateAdminTab('pending')}
                                       className="px-3 py-1.5 text-[11px] font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg shadow-xs transition-colors flex items-center gap-1 cursor-pointer"
                                     >
                                       <span>Audit Now</span>
@@ -1813,7 +1867,7 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
                                     setAssignSelectedProId(pro.id);
                                     setAssignServiceName(pro.service_name || 'Doorstep Service');
                                     setAssignLocality(pro.locality || 'Greater Noida');
-                                    setAdminTab('assign_work');
+                                    navigateAdminTab('assign_work');
                                   }}
                                   className="px-3 py-1.5 text-xs font-bold text-white bg-pink-600 hover:bg-pink-700 rounded-lg shadow-xs transition-colors flex items-center gap-1 cursor-pointer active:scale-95"
                                 >
@@ -2925,8 +2979,8 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
             <div className="flex bg-slate-200/80 p-1 rounded-xl">
               <button
                 type="button"
-                onClick={() => setActiveTab('jobs')}
-                className={`flex-1 py-2 text-xs font-bold rounded-lg transition-colors ${
+                onClick={() => navigatePartnerTab('jobs')}
+                className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all active:scale-95 ${
                   activeTab === 'jobs' ? 'bg-[#0F172A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -2934,8 +2988,8 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab('earnings')}
-                className={`flex-1 py-2 text-xs font-bold rounded-lg transition-colors ${
+                onClick={() => navigatePartnerTab('earnings')}
+                className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all active:scale-95 ${
                   activeTab === 'earnings' ? 'bg-[#0F172A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -2943,8 +2997,8 @@ export const CleanPartnerPortal: React.FC<CleanPartnerPortalProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab('profile')}
-                className={`flex-1 py-2 text-xs font-bold rounded-lg transition-colors ${
+                onClick={() => navigatePartnerTab('profile')}
+                className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all active:scale-95 ${
                   activeTab === 'profile' ? 'bg-[#0F172A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >

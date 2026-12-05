@@ -6,9 +6,7 @@
  */
 
 import { resolveNoidaOrGreaterNoida, ResolvedLocation, cleanIndianCityName, INDIAN_STATES } from './locationHelper';
-
-export const GOOGLE_MAPS_API_KEY = 
-  import.meta.env.VITE_GOOGLE_MAPS_API_KEY || 'AIzaSyAcBeOixtPCJZXMOozn6n3MD8YM_gTOKCY';
+import { API_BASE } from '../api';
 
 export interface GoogleResolvedLocation {
   displayName: string;
@@ -298,25 +296,14 @@ export async function reverseGeocodeGoogle(lat: number, lon: number): Promise<Go
     localExact = resolveNoidaOrGreaterNoida({}, '', lat, lon);
   }
 
-  // 2. Query Google Places API searchNearby FIRST (fast Google edge CDN in <150ms)
+  // 2. Query Backend Google Places Proxy FIRST (keeps API key hidden off frontend JS)
   try {
-    const url = 'https://places.googleapis.com/v1/places:searchNearby';
-    const response = await fetch(url, {
+    const response = await fetch(`${API_BASE}/maps/nearby`, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json',
-        'X-Goog-Api-Key': GOOGLE_MAPS_API_KEY,
-        'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.addressComponents,places.location,places.types'
+        'Content-Type': 'application/json'
       },
-      body: JSON.stringify({
-        maxResultCount: 8,
-        locationRestriction: {
-          circle: {
-            center: { latitude: lat, longitude: lon },
-            radius: 1000.0
-          }
-        }
-      })
+      body: JSON.stringify({ lat, lon })
     });
 
     if (response.ok) {
@@ -596,16 +583,13 @@ export async function searchPlacesGoogle(query: string): Promise<GooglePlaceSugg
   if (!query || query.trim().length < 2) return [];
 
   try {
-    const url = 'https://places.googleapis.com/v1/places:autocomplete';
-    const response = await fetch(url, {
+    const response = await fetch(`${API_BASE}/maps/autocomplete`, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json',
-        'X-Goog-Api-Key': GOOGLE_MAPS_API_KEY
+        'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        input: query.trim(),
-        includedRegionCodes: ['in']
+        input: query.trim()
       })
     });
 
@@ -640,7 +624,7 @@ export async function getPlaceDetailsGoogle(placeId: string): Promise<GoogleReso
   const cleanId = placeId.startsWith('places/') ? placeId.replace('places/', '') : placeId;
 
   try {
-    const url = `https://places.googleapis.com/v1/places/${cleanId}?fields=id,displayName,formattedAddress,location,addressComponents&key=${GOOGLE_MAPS_API_KEY}`;
+    const url = `${API_BASE}/maps/place-details?placeId=${encodeURIComponent(cleanId)}`;
     const response = await fetch(url);
     if (response.ok) {
       const data = await response.json();

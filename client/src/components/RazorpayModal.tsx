@@ -20,7 +20,8 @@ import {
   Trash2,
   Info
 } from 'lucide-react';
-import { createPaymentOrder, verifyPayment, fetchGatewayConfig, updateGatewayConfig } from '../api';
+import { createPaymentOrder, verifyPayment, fetchGatewayConfig, updateGatewayConfig, getAdminToken } from '../api';
+import { useBackHandler } from '../utils/backStack';
 
 interface RazorpayModalProps {
   amount: number;
@@ -63,6 +64,10 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
   const [editWhatsappToken, setEditWhatsappToken] = useState('');
   const [editWhatsappPhoneId, setEditWhatsappPhoneId] = useState('');
   const [settingsSaved, setSettingsSaved] = useState(false);
+
+  // Register UPI gateway modal on top of booking modal; settings subtab pops first if open
+  useBackHandler(true, onClose, 'razorpay-modal');
+  useBackHandler(activeTab === 'settings', () => setActiveTab('upi_apps'), 'razorpay-settings-tab');
 
   // Initialize payment order from server
   useEffect(() => {
@@ -362,8 +367,8 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
-      <div className="bg-white rounded-3xl w-full max-w-md overflow-hidden shadow-2xl border border-slate-200 text-slate-900 font-sans flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200">
+      <div className="bg-white rounded-3xl w-full max-w-md overflow-hidden shadow-2xl border border-slate-200 text-slate-900 font-sans flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200">
         {/* Gateway Header */}
         <div className="bg-gradient-to-r from-pink-700 via-rose-600 to-pink-800 text-white p-4 sm:p-5 flex items-center justify-between border-b border-pink-400/20">
           <div className="flex items-center gap-3">
@@ -428,17 +433,19 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
             <span>Scan QR Code</span>
           </button>
 
-          <button
-            onClick={() => setActiveTab('settings')}
-            className={`py-2 px-3 rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer ${
-              activeTab === 'settings'
-                ? 'bg-white text-slate-950 shadow-sm border border-slate-200/80'
-                : 'text-slate-500 hover:text-slate-800'
-            }`}
-            title="Gateway Settings"
-          >
-            <Settings className="w-4 h-4" />
-          </button>
+          {Boolean(getAdminToken()) && (
+            <button
+              onClick={() => setActiveTab('settings')}
+              className={`py-2 px-3 rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                activeTab === 'settings'
+                  ? 'bg-white text-slate-950 shadow-sm border border-slate-200/80'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+              title="Gateway Settings (Admin Only)"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         {/* Modal Scrollable Content */}

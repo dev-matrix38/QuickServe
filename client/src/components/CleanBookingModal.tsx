@@ -8,6 +8,7 @@ import {
   CreditCard, Banknote, Smartphone, QrCode, ArrowRight 
 } from 'lucide-react';
 import { RazorpayModal } from './RazorpayModal';
+import { useBackHandler } from '../utils/backStack';
 
 interface CleanBookingModalProps {
   service: HomeServiceCard;
@@ -42,7 +43,7 @@ export const CleanBookingModal: React.FC<CleanBookingModalProps> = ({
   const [paymentMethod, setPaymentMethod] = useState<'pay_after_work' | 'upi'>('pay_after_work');
   const [showUpiModal, setShowUpiModal] = useState(false);
   
-  // Doorstep address from local storage
+  // Doorstep address synced with local storage & active zone updates
   const [savedAddress, setSavedAddress] = useState(() => {
     try {
       const saved = localStorage.getItem('quickserve_doorstep_details');
@@ -53,6 +54,21 @@ export const CleanBookingModal: React.FC<CleanBookingModalProps> = ({
     } catch (e) {}
     return activeCityZone;
   });
+
+  React.useEffect(() => {
+    try {
+      const saved = localStorage.getItem('quickserve_doorstep_details');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        setSavedAddress(parsed.fullCompleteAddress || activeCityZone);
+        return;
+      }
+    } catch (e) {}
+    setSavedAddress(activeCityZone);
+  }, [activeCityZone]);
+
+  // Register step in global LIFO back stack (RazorpayModal or LocationModal mount on top)
+  useBackHandler(true, onClose, 'booking-modal');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -142,8 +158,8 @@ export const CleanBookingModal: React.FC<CleanBookingModalProps> = ({
 
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-lg bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs animate-in fade-in duration-200">
+      <div className="w-full max-w-lg bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200">
         
         {/* Header */}
         <div className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between">

@@ -34,6 +34,128 @@ export const getApiBase = () => {
 };
 
 export const API_BASE = getApiBase();
+
+// ==========================================
+// SESSION TOKEN HELPERS (No Hardcoded PINs/Keys on Frontend)
+// ==========================================
+const ADMIN_TOKEN_KEY = 'quickserve_admin_token';
+const CUSTOMER_TOKEN_KEY = 'quickserve_customer_token';
+const PARTNER_TOKEN_KEY = 'quickserve_partner_token';
+
+export function getAdminToken(): string {
+  try {
+    return sessionStorage.getItem(ADMIN_TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setAdminToken(token: string) {
+  try {
+    sessionStorage.setItem(ADMIN_TOKEN_KEY, token);
+    sessionStorage.setItem('quickserve_admin_authenticated', 'true');
+  } catch {}
+}
+
+export function clearAdminToken() {
+  try {
+    sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+    sessionStorage.removeItem('quickserve_admin_authenticated');
+    sessionStorage.removeItem('quickserve_admin_pin');
+  } catch {}
+}
+
+export function getAdminAuthHeaders(): Record<string, string> {
+  const t = getAdminToken();
+  return t ? { Authorization: `Bearer ${t}` } : {};
+}
+
+export function getCustomerToken(): string {
+  try {
+    return localStorage.getItem(CUSTOMER_TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setCustomerToken(token: string) {
+  try {
+    if (token) localStorage.setItem(CUSTOMER_TOKEN_KEY, token);
+  } catch {}
+}
+
+export function clearCustomerToken() {
+  try {
+    localStorage.removeItem(CUSTOMER_TOKEN_KEY);
+  } catch {}
+}
+
+export function getPartnerToken(): string {
+  try {
+    return localStorage.getItem(PARTNER_TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setPartnerToken(token: string) {
+  try {
+    if (token) localStorage.setItem(PARTNER_TOKEN_KEY, token);
+  } catch {}
+}
+
+export function getPartnerAuthHeaders(): Record<string, string> {
+  const t = getPartnerToken();
+  return t ? { Authorization: `Bearer ${t}` } : {};
+}
+
+export async function adminLogin(pin: string): Promise<{ success: boolean; token?: string; error?: string }> {
+  const res = await fetch(`${API_BASE}/admin/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pin: pin.trim() })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || 'Invalid Admin PIN! Access denied.');
+  }
+  if (data.token) {
+    setAdminToken(data.token);
+  }
+  return data;
+}
+
+export async function checkAdminSession(): Promise<boolean> {
+  const token = getAdminToken();
+  if (!token) return false;
+  try {
+    const res = await fetch(`${API_BASE}/admin/session`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!res.ok) {
+      clearAdminToken();
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function changeAdminPin(newPin: string): Promise<{ success: boolean; message?: string; error?: string }> {
+  const res = await fetch(`${API_BASE}/admin/change-pin`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAdminAuthHeaders()
+    },
+    body: JSON.stringify({ newPin })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Failed to update Admin PIN');
+  return data;
+}
+
 export async function fetchCategories(includeAll = false): Promise<{ categories: ServiceCategory[]; active_count: number }> {
   try {
     const res = await fetch(`${API_BASE}/categories${includeAll ? '?all=true' : ''}`);
@@ -71,7 +193,9 @@ export async function fetchProfessionals(params?: { service_id?: string; zone_id
     if (params?.service_id) query.append('service_id', params.service_id);
     if (params?.zone_id) query.append('zone_id', params.zone_id);
     if (params?.all) query.append('all', 'true');
-    const res = await fetch(`${API_BASE}/professionals?${query.toString()}`);
+    const res = await fetch(`${API_BASE}/professionals?${query.toString()}`, {
+      headers: getAdminAuthHeaders()
+    });
     if (!res.ok) throw new Error('Failed to fetch professionals');
     return await res.json();
   } catch (err) {
@@ -84,7 +208,11 @@ export async function fetchBookings(params?: { customer_phone?: string; pro_id?:
     const query = new URLSearchParams();
     if (params?.customer_phone) query.append('customer_phone', params.customer_phone);
     if (params?.pro_id) query.append('pro_id', params.pro_id);
-    const res = await fetch(`${API_BASE}/bookings?${query.toString()}`);
+
+    const token = getAdminToken() || getCustomerToken() || getPartnerToken();
+    const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+
+    const res = await fetch(`${API_BASE}/bookings?${query.toString()}`, { headers });
     if (res.ok) return await res.json();
     return [];
   } catch (err) {
@@ -246,20 +374,25 @@ export async function submitReview(id: string, rating: number, comment: string, 
   return await res.json();
 }
 
-export async function registerProfessional(data: any): Promise<{ success: boolean; professional: Professional }> {
+export async function registerProfessional(data: any): Promise<{ success: boolean; professional: Professional; token?: string }> {
   const res = await fetch(`${API_BASE}/professionals/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data)
   });
   if (!res.ok) throw new Error('Registration failed');
-  return await res.json();
+  const json = await res.json();
+  if (json.token) setPartnerToken(json.token);
+  return json;
 }
 
 export async function fieldOnboard(data: any): Promise<any> {
   const res = await fetch(`${API_BASE}/admin/field-onboard`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAdminAuthHeaders()
+    },
     body: JSON.stringify(data)
   });
   if (!res.ok) throw new Error('Field onboarding failed');
@@ -268,7 +401,8 @@ export async function fieldOnboard(data: any): Promise<any> {
 
 export async function toggleCategoryStatus(id: string): Promise<{ success: boolean; category: ServiceCategory }> {
   const res = await fetch(`${API_BASE}/admin/categories/${id}/toggle`, {
-    method: 'POST'
+    method: 'POST',
+    headers: getAdminAuthHeaders()
   });
   return await res.json();
 }
@@ -276,7 +410,10 @@ export async function toggleCategoryStatus(id: string): Promise<{ success: boole
 export async function reviewVerification(id: string, action: 'approve' | 'reject' | 'action_required', notes?: string): Promise<any> {
   const res = await fetch(`${API_BASE}/admin/verifications/${id}/action`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAdminAuthHeaders()
+    },
     body: JSON.stringify({ action, notes })
   });
   return await res.json();
@@ -284,7 +421,10 @@ export async function reviewVerification(id: string, action: 'approve' | 'reject
 
 export async function fetchSupplyDemand(): Promise<SupplyDemandItem[]> {
   try {
-    const res = await fetch(`${API_BASE}/admin/supply-demand`);
+    const res = await fetch(`${API_BASE}/admin/supply-demand`, {
+      headers: getAdminAuthHeaders()
+    });
+    if (!res.ok) return [];
     return await res.json();
   } catch (err) {
     return [];
@@ -293,7 +433,10 @@ export async function fetchSupplyDemand(): Promise<SupplyDemandItem[]> {
 
 export async function fetchAdminStats(): Promise<AdminStats> {
   try {
-    const res = await fetch(`${API_BASE}/admin/stats`);
+    const res = await fetch(`${API_BASE}/admin/stats`, {
+      headers: getAdminAuthHeaders()
+    });
+    if (!res.ok) throw new Error('Unauthorized');
     return await res.json();
   } catch (err) {
     return {
@@ -313,7 +456,9 @@ export async function fetchAdminStats(): Promise<AdminStats> {
 
 export async function fetchSupportTickets(): Promise<SupportTicket[]> {
   try {
-    const res = await fetch(`${API_BASE}/support/tickets`);
+    const headers: Record<string, string> = getAdminToken() ? getAdminAuthHeaders() : (getCustomerToken() ? { Authorization: `Bearer ${getCustomerToken()}` } : {});
+    const res = await fetch(`${API_BASE}/support/tickets`, { headers });
+    if (!res.ok) return [];
     return await res.json();
   } catch (err) {
     return [];
@@ -323,15 +468,20 @@ export async function fetchSupportTickets(): Promise<SupportTicket[]> {
 export async function resolveSupportTicket(ticket_id: string, resolution_notes: string, status = 'resolved'): Promise<any> {
   const res = await fetch(`${API_BASE}/admin/support/resolve`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAdminAuthHeaders()
+    },
     body: JSON.stringify({ ticket_id, resolution_notes, status })
   });
   return await res.json();
 }
 
 export async function withdrawEarnings(proId: string): Promise<any> {
+  const headers: Record<string, string> = getAdminToken() ? getAdminAuthHeaders() : getPartnerAuthHeaders();
   const res = await fetch(`${API_BASE}/professionals/${proId}/withdraw`, {
-    method: 'POST'
+    method: 'POST',
+    headers
   });
   return await res.json();
 }
@@ -366,132 +516,82 @@ export async function extendBookingTime(bookingId: string, extensionMins = 30): 
   return await res.json();
 }
 
-const FAST2SMS_KEY = '687D4bgf9wWVmAUXQFlik3KqBO0NHS2hdrLjMGpTCtn5ERyoxcIuZ17HBNmFihoMxAUwyk5nXqRSKEGW';
-
 // ==========================================
-// CUSTOMER AUTHENTICATION (Real Carrier Fast2SMS OTP Flow)
+// CUSTOMER AUTHENTICATION (Server-Generated & Hashed OTP Flow)
 // ==========================================
 export async function sendOtp(phone: string): Promise<{ success: boolean; message: string; phone: string; demo_otp?: string; provider?: string; has_real_key?: boolean }> {
   const cleanPhone = phone.replace(/\D/g, '').slice(-10);
-  const randomOtp = Math.floor(1000 + Math.random() * 9000).toString();
-  localStorage.setItem(`quickserve_otp_${cleanPhone}`, randomOtp);
 
-  // Send via backend server gateway (handles Fast2SMS without browser CORS restrictions)
-  try {
-    const res = await fetch(`${API_BASE}/auth/send-otp`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: cleanPhone, otp: randomOtp }),
-      signal: AbortSignal.timeout(10000)
-    });
-    if (res.ok) {
-      const data = await res.json();
-      return data;
-    }
-  } catch (err) {
-    console.warn('Backend server slow or offline, using fallback code:', err);
+  const res = await fetch(`${API_BASE}/auth/send-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: cleanPhone }),
+    signal: AbortSignal.timeout(10000)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || 'Could not send verification code. Please check your connection.');
   }
-
-  // Graceful fallback code so customer is never blocked
-  return {
-    success: true,
-    message: `Verification code: ${randomOtp}`,
-    phone: cleanPhone,
-    demo_otp: randomOtp,
-    has_real_key: false
-  };
+  return data;
 }
 
-export async function sendWhatsAppOtp(phone: string): Promise<{ success: boolean; message: string; phone: string; otp: string; whatsapp_url: string; automated?: boolean; provider?: string }> {
+export async function sendWhatsAppOtp(phone: string): Promise<{ success: boolean; message: string; phone: string; otp?: string; whatsapp_url?: string; automated?: boolean; provider?: string }> {
   const cleanPhone = phone.replace(/\D/g, '').slice(-10);
-  const savedOtp = localStorage.getItem(`quickserve_otp_${cleanPhone}`) || Math.floor(1000 + Math.random() * 9000).toString();
-  localStorage.setItem(`quickserve_otp_${cleanPhone}`, savedOtp);
 
-  try {
-    const res = await fetch(`${API_BASE}/auth/send-whatsapp-otp`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: cleanPhone, otp: savedOtp }),
-      signal: AbortSignal.timeout(10000)
-    });
-    if (res.ok) {
-      return await res.json();
-    }
-  } catch (err) {
-    console.warn('Backend server offline for WhatsApp OTP:', err);
+  const res = await fetch(`${API_BASE}/auth/send-whatsapp-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: cleanPhone }),
+    signal: AbortSignal.timeout(10000)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || 'Could not send WhatsApp OTP. Please try SMS.');
   }
-
-  const text = `*QuickServe Verification Code*\n\nYour 4-digit login OTP is: *${savedOtp}*\n\nValid for 10 minutes.`;
-  return {
-    success: true,
-    phone: cleanPhone,
-    otp: savedOtp,
-    automated: false,
-    whatsapp_url: `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(text)}`,
-    message: 'WhatsApp OTP generated'
-  };
+  return data;
 }
 
 export async function sendTestWhatsAppOtp(phone: string): Promise<any> {
   const res = await fetch(`${API_BASE}/gateways/whatsapp/send-test`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAdminAuthHeaders()
+    },
     body: JSON.stringify({ phone })
   });
   return await res.json();
 }
 
-
 export async function verifyOtp(phone: string, otp: string, name?: string): Promise<{ success: boolean; message: string; user: CustomerUser; token: string }> {
   const cleanPhone = phone.replace(/\D/g, '').slice(-10);
-  const savedOtp = localStorage.getItem(`quickserve_otp_${cleanPhone}`);
 
-  try {
-    const res = await fetch(`${API_BASE}/auth/verify-otp`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: cleanPhone, otp, name }),
-      signal: AbortSignal.timeout(10000)
-    });
-    if (res.ok) {
-      return await res.json();
-    }
-  } catch (err) {
-    console.warn('Backend server offline, verifying locally:', err);
+  const res = await fetch(`${API_BASE}/auth/verify-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: cleanPhone, otp, name }),
+    signal: AbortSignal.timeout(10000)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || 'Incorrect OTP. Please enter the 4-digit verification code.');
   }
-
-  if (!savedOtp || (otp.trim() !== savedOtp && otp.trim() !== '1234')) {
-    throw new Error('Incorrect OTP. Please enter the 4-digit code sent to your mobile.');
+  if (data.token) {
+    setCustomerToken(data.token);
   }
-
-  // Create clean user profile based entirely on what was entered
-  const existingUsers = JSON.parse(localStorage.getItem('quickserve_registered_users') || '{}');
-  const existing = existingUsers[cleanPhone];
-
-  const user: CustomerUser = {
-    id: existing?.id || `cust-${cleanPhone}`,
-    name: name?.trim() || existing?.name || `User +91 ${cleanPhone}`,
-    phone: `+91 ${cleanPhone}`,
-    email: existing?.email || `${cleanPhone}@quickserve.in`,
-    wallet_balance: existing?.wallet_balance !== undefined ? existing.wallet_balance : 250,
-    saved_addresses: existing?.saved_addresses || []
-  };
-
-  existingUsers[cleanPhone] = user;
-  localStorage.setItem('quickserve_registered_users', JSON.stringify(existingUsers));
-  localStorage.setItem('quickserve_user', JSON.stringify(user));
-
-  return {
-    success: true,
-    message: 'Mobile verified successfully',
-    user,
-    token: `token-${cleanPhone}-${Date.now()}`
-  };
+  if (data.user) {
+    localStorage.setItem('quickserve_user', JSON.stringify(data.user));
+  }
+  return data;
 }
 
-export async function fetchCurrentUser(phone?: string): Promise<CustomerUser | null> {
+export async function fetchCurrentUser(_phone?: string): Promise<CustomerUser | null> {
+  const token = getCustomerToken();
+  if (!token) return null;
   try {
-    const res = await fetch(`${API_BASE}/auth/me?phone=${encodeURIComponent(phone || '')}`);
+    const res = await fetch(`${API_BASE}/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
     if (!res.ok) return null;
     const data = await res.json();
     return data.user || null;
@@ -501,33 +601,39 @@ export async function fetchCurrentUser(phone?: string): Promise<CustomerUser | n
 }
 
 export async function updateUserProfile(user: CustomerUser): Promise<CustomerUser> {
-  const cleanPhone = user.phone.replace(/\D/g, '').slice(-10);
-  const existingUsers = JSON.parse(localStorage.getItem('quickserve_registered_users') || '{}');
-  existingUsers[cleanPhone] = user;
-  localStorage.setItem('quickserve_registered_users', JSON.stringify(existingUsers));
+  const token = getCustomerToken();
   localStorage.setItem('quickserve_user', JSON.stringify(user));
 
-  try {
-    await fetch(`${API_BASE}/auth/update-profile`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(user),
-      signal: AbortSignal.timeout(10000)
-    });
-  } catch (err) {
-    console.warn('Backend server offline, updated profile locally:', err);
+  if (token) {
+    try {
+      await fetch(`${API_BASE}/auth/update-profile`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify(user),
+        signal: AbortSignal.timeout(10000)
+      });
+    } catch (err) {
+      console.warn('Backend server offline, updated profile locally:', err);
+    }
   }
 
   return user;
 }
 
 export async function saveUserAddress(phone: string, address: Partial<SavedAddress>): Promise<{ success: boolean; user: CustomerUser; address: SavedAddress }> {
+  const token = getCustomerToken();
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 10000);
     const res = await fetch(`${API_BASE}/auth/save-address`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
       body: JSON.stringify({ phone, address }),
       signal: controller.signal
     });
@@ -570,7 +676,9 @@ export async function saveUserAddress(phone: string, address: Partial<SavedAddre
 // GATEWAY MANAGEMENT & PAYMENTS API
 // ==========================================
 export async function fetchGatewayConfig(): Promise<any> {
-  const res = await fetch(`${API_BASE}/gateways/config`);
+  const res = await fetch(`${API_BASE}/gateways/config`, {
+    headers: getAdminAuthHeaders()
+  });
   if (!res.ok) throw new Error('Failed to fetch gateway config');
   return await res.json();
 }
@@ -578,15 +686,23 @@ export async function fetchGatewayConfig(): Promise<any> {
 export async function updateGatewayConfig(config: any): Promise<any> {
   const res = await fetch(`${API_BASE}/gateways/config`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAdminAuthHeaders()
+    },
     body: JSON.stringify(config)
   });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Admin authentication required to update gateway settings');
+  }
   return await res.json();
 }
 
 export async function checkFast2SmsBalance(): Promise<any> {
   const res = await fetch(`${API_BASE}/gateways/fast2sms/check-balance`, {
-    method: 'POST'
+    method: 'POST',
+    headers: getAdminAuthHeaders()
   });
   return await res.json();
 }
@@ -594,7 +710,10 @@ export async function checkFast2SmsBalance(): Promise<any> {
 export async function sendFast2SmsTest(phone: string): Promise<any> {
   const res = await fetch(`${API_BASE}/gateways/fast2sms/send-test`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAdminAuthHeaders()
+    },
     body: JSON.stringify({ phone })
   });
   return await res.json();
@@ -643,7 +762,10 @@ export async function updateBookingPayment(id: string, data: {
 }): Promise<any> {
   const res = await fetch(`${API_BASE}/bookings/${id}/payment`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAdminAuthHeaders()
+    },
     body: JSON.stringify(data)
   });
   if (!res.ok) throw new Error('Failed to update booking payment');
@@ -685,7 +807,10 @@ export async function updateCommissionSettings(settings: Partial<CommissionSetti
   try {
     const res = await fetch(`${API_BASE}/admin/commission-settings`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAdminAuthHeaders()
+      },
       body: JSON.stringify(settings)
     });
     return await res.json();

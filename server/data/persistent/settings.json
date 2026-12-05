@@ -38,5 +38,13 @@
     "upiVpa": "sachinsb68741@nyes",
     "merchantPhone": "9570151834",
     "upiMerchantName": "Sachin Kumar"
+  },
+  "security": {
+    "adminPinHashes": [
+      "f2c7f0337782c761eb9abd9ed81fa1fd:214c861f0565132bf56d07f0e72bfa0c83ab4337f768801f36a15b31419432ab",
+      "783f7a4e33f9883fc5cf9c53b2c57df7:d51f8f8bffd08b10b52175f7ed5fce3e6ad557406c9f3f2b6462db8ca788d1af",
+      "18bb2608e0a760c8f767b4cda3626894:007628f7b5b9f55852bbd6711ba3e382f68a2656f7d53a191ed276925ce1e880"
+    ],
+    "updatedAt": "2026-12-01T14:52:19.799Z"
   }
 }

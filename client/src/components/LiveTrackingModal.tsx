@@ -8,6 +8,7 @@ import {
   AlertCircle, Sparkles, Volume2 
 } from 'lucide-react';
 import { playDoorbellChime } from '../utils/sound';
+import { useBackHandler } from '../utils/backStack';
 
 interface LiveTrackingModalProps {
   booking: Booking;
@@ -37,6 +38,8 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
   const [distanceKm, setDistanceKm] = useState(2.3);
   const [hasArrived, setHasArrived] = useState(false);
   const [activeView, setActiveView] = useState<'partner' | 'customer'>('partner');
+
+  useBackHandler(true, onClose, 'live-tracking-modal');
 
   const partnerName = booking.professional_name || 'Rahul Kumar';
   const partnerPhone = (booking.professional_phone || '9570151834').replace(/\D/g, '').slice(-10);
@@ -198,8 +201,8 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-0 sm:p-4">
-      <div className="bg-white w-full h-full sm:h-[90vh] sm:max-w-2xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden relative border border-pink-100">
+    <div className="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+      <div className="bg-white w-full h-full sm:h-[90vh] sm:max-w-2xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden relative border border-pink-100 animate-in zoom-in-95 duration-200">
         
         {/* Top Header */}
         <div className="px-4 py-3 bg-white/95 backdrop-blur-md border-b border-pink-100 flex items-center justify-between z-20 shrink-0">

@@ -8,7 +8,7 @@ import {
   Radio, Compass, Layers, UserCheck, Flame, Clock, 
   Send, ExternalLink, ChevronRight, Filter
 } from 'lucide-react';
-import { API_BASE } from '../api';
+import { API_BASE, getAdminAuthHeaders } from '../api';
 
 // Fix Leaflet default icon paths if needed
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -283,7 +283,7 @@ export const AdminFlightControl: React.FC<AdminFlightControlProps> = ({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-admin-pin': '2026'
+          ...getAdminAuthHeaders()
         },
         body: JSON.stringify({
           booking_id: booking.id,
