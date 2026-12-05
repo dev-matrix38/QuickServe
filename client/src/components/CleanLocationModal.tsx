@@ -1,5 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { MapPin, Navigation, Search, Check, X, Home, Building2, Landmark, RefreshCw, ArrowLeft } from 'lucide-react';
+import {
+  MapPin,
+  Navigation,
+  Search,
+  Check,
+  X,
+  Home,
+  Building2,
+  Landmark,
+  RefreshCw,
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  LocateFixed,
+  Plus
+} from 'lucide-react';
 import { Geolocation } from '@capacitor/geolocation';
 import { Capacitor } from '@capacitor/core';
 import { reverseGeocodeGoogle, searchPlacesGoogle, getPlaceDetailsGoogle } from '../utils/googleMapsService';
@@ -35,6 +50,9 @@ const CURATED_LOCALITIES: LocalityItem[] = [
   { name: 'Mohanpur, Begusarai', sub: 'Mohanpur, Begusarai, Bihar', tag: 'Bihar', pincode: '851101' },
   { name: 'Ratanpur, Begusarai', sub: 'Ratanpur Road, Begusarai, Bihar', tag: 'Bihar', pincode: '851101' },
   { name: 'Begusarai Railway Station', sub: 'Station Road, Begusarai, Bihar', tag: 'Bihar', pincode: '851101' },
+  { name: 'Munger Ganga Bridge', sub: 'Munger Ganga Bridge Road, Basudevpur, Munger, Bihar', tag: 'Bihar', pincode: '811201' },
+  { name: 'Munger Bus Stand', sub: 'Quila Road, Shah Family, Dilawer Pur, Munger, Bihar', tag: 'Bihar', pincode: '811201' },
+  { name: 'Munger Railway Station', sub: 'Munger Station Road, Refugee Colony, Munger, Bihar', tag: 'Bihar', pincode: '811201' },
   { name: 'Boring Road, Patna', sub: 'Boring Canal Road, Patna, Bihar', tag: 'Bihar', pincode: '800001' },
   { name: 'Kankarbagh, Patna', sub: 'Main Colony, Patna, Bihar', tag: 'Bihar', pincode: '800020' },
   { name: 'Bailey Road, Patna', sub: 'Jawaharlal Nehru Marg, Patna, Bihar', tag: 'Bihar', pincode: '800014' },
@@ -61,6 +79,7 @@ const CURATED_LOCALITIES: LocalityItem[] = [
   { name: 'Knowledge Park 1, Greater Noida', sub: 'Institutional Area, Greater Noida, UP', tag: 'Greater Noida', pincode: '201310' },
   { name: 'Knowledge Park 2, Greater Noida', sub: 'Colleges & Hub, Greater Noida, UP', tag: 'Greater Noida', pincode: '201310' },
   { name: 'Knowledge Park 3, Greater Noida', sub: 'Greater Noida, UP', tag: 'Greater Noida', pincode: '201310' },
+  { name: 'KCC Institute of Technology, Greater Noida', sub: 'Knowledge Park 3, Greater Noida, UP', tag: 'Greater Noida', pincode: '201306' },
   { name: 'Sector Omega 1, Greater Noida', sub: 'Greater Noida, UP', tag: 'Greater Noida', pincode: '201310' },
   { name: 'Sector Chi 1, Greater Noida', sub: 'Greater Noida, UP', tag: 'Greater Noida', pincode: '201310' },
   { name: 'Sector Pi 1, Greater Noida', sub: 'Greater Noida, UP', tag: 'Greater Noida', pincode: '201310' },
@@ -74,30 +93,17 @@ const CURATED_LOCALITIES: LocalityItem[] = [
   { name: 'Sector 76, Noida', sub: '7x Sectors, Noida, UP', tag: 'Noida', pincode: '201301' },
   { name: 'Sector 137, Noida', sub: 'Noida-Greater Noida Expressway, UP', tag: 'Noida', pincode: '201305' },
   { name: 'Connaught Place, New Delhi', sub: 'Inner & Outer Circle, Central Delhi', tag: 'Delhi', pincode: '110001' },
-  { name: 'Sector 5, Rama Krishna Puram, New Delhi', sub: 'Sewa Bhawan & Tamil Sangam Marg, South Delhi', tag: 'Delhi', pincode: '110022' },
-  { name: 'Rama Krishna Puram, New Delhi', sub: 'R.K. Puram Sectors 1-12, South Delhi', tag: 'Delhi', pincode: '110022' },
-  { name: 'JNU Campus, New Delhi', sub: 'Jawaharlal Nehru University, South West Delhi', tag: 'Delhi', pincode: '110067' },
-  { name: 'Munirka, New Delhi', sub: 'Munirka Village & DDA Flats, South Delhi', tag: 'Delhi', pincode: '110067' },
-  { name: 'Ber Sarai, New Delhi', sub: 'Near IIT & JNU, South Delhi', tag: 'Delhi', pincode: '110016' },
-  { name: 'Katwaria Sarai, New Delhi', sub: 'Near Qutab Institutional Area, South Delhi', tag: 'Delhi', pincode: '110016' },
-  { name: 'IIT Delhi, New Delhi', sub: 'Hauz Khas, South Delhi', tag: 'Delhi', pincode: '110016' },
   { name: 'Vasant Kunj, New Delhi', sub: 'Sectors A, B, C & Malls, South Delhi', tag: 'Delhi', pincode: '110070' },
   { name: 'South Extension, New Delhi', sub: 'Part 1 & 2, South Delhi', tag: 'Delhi', pincode: '110049' },
   { name: 'Lajpat Nagar, New Delhi', sub: 'Central Market, South Delhi', tag: 'Delhi', pincode: '110024' },
   { name: 'Saket, New Delhi', sub: 'Select Citywalk, South Delhi', tag: 'Delhi', pincode: '110017' },
   { name: 'Dwarka Sector 12, New Delhi', sub: 'Dwarka, South West Delhi', tag: 'Delhi', pincode: '110075' },
   { name: 'Cyber City, Gurugram', sub: 'DLF Phase 2, Gurugram, Haryana', tag: 'Gurugram', pincode: '122002' },
-  { name: 'Golf Course Road, Gurugram', sub: 'Sector 54, Gurugram, Haryana', tag: 'Gurugram', pincode: '122002' },
   { name: 'Indirapuram, Ghaziabad', sub: 'Shipra Sun City / Nyay Khand, Ghaziabad', tag: 'Ghaziabad', pincode: '201014' },
-  { name: 'Vaishali, Ghaziabad', sub: 'Sector 4 Metro, Ghaziabad, UP', tag: 'Ghaziabad', pincode: '201010' },
-
-  // --- OTHER MAJOR HUBS ---
   { name: 'Hazratganj, Lucknow', sub: 'Central Lucknow, Uttar Pradesh', tag: 'Lucknow', pincode: '226001' },
   { name: 'Gomti Nagar, Lucknow', sub: 'Vibhuti Khand, Lucknow, UP', tag: 'Lucknow', pincode: '226010' },
   { name: 'Koramangala, Bengaluru', sub: '5th Block & 7th Block, Bengaluru', tag: 'Bengaluru', pincode: '560034' },
-  { name: 'Indiranagar, Bengaluru', sub: '100 Feet Road, Bengaluru, Karnataka', tag: 'Bengaluru', pincode: '560038' },
-  { name: 'Bandra West, Mumbai', sub: 'Hill Road / Linking Road, Mumbai', tag: 'Mumbai', pincode: '400050' },
-  { name: 'Andheri West, Mumbai', sub: 'Lokhandwala, Mumbai, Maharashtra', tag: 'Mumbai', pincode: '400058' }
+  { name: 'Bandra West, Mumbai', sub: 'Hill Road / Linking Road, Mumbai', tag: 'Mumbai', pincode: '400050' }
 ];
 
 export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
@@ -117,15 +123,15 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
   const [streetBuilding, setStreetBuilding] = useState('');
   const [landmark, setLandmark] = useState('');
   const [addressTag, setAddressTag] = useState<'Home' | 'Work' | 'Other'>('Home');
+  const [savedCompleteAddress, setSavedCompleteAddress] = useState('');
   const [isDetectingGps, setIsDetectingGps] = useState(false);
   const [gpsError, setGpsError] = useState('');
   const [step, setStep] = useState<'select' | 'doorstep'>('select');
 
-  // Live Rapido-style suggestions state
   const [liveSuggestions, setLiveSuggestions] = useState<LocalityItem[]>([]);
   const [isSearchingLive, setIsSearchingLive] = useState(false);
 
-  // Two-step modal LIFO back stack: step 'doorstep' -> step 'select' -> close modal
+  // Strict 2-step LIFO back stack: doorstep -> select -> close
   useBackHandler(isOpen, onClose, 'location-modal');
   useBackHandler(isOpen && step === 'doorstep', () => setStep('select'), 'location-modal-doorstep');
 
@@ -146,12 +152,11 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
           fetch(
             `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&countrycodes=in&addressdetails=1&limit=8`,
             { headers: { 'Accept-Language': 'en' } }
-          ).then(r => r.ok ? r.json() : [])
+          ).then(r => (r.ok ? r.json() : []))
         ]);
 
         const items: LocalityItem[] = [];
 
-        // 1. Add Google Places Autocomplete Suggestions (High Precision POIs, Galis, Chowks)
         if (googleRes.status === 'fulfilled' && Array.isArray(googleRes.value)) {
           googleRes.value.forEach((s) => {
             items.push({
@@ -163,28 +168,47 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
           });
         }
 
-        // 2. Add OpenStreetMap Nominatim Suggestions (Gaon, Dehat, Hamlets, Wards)
         if (osmRes.status === 'fulfilled' && Array.isArray(osmRes.value)) {
           osmRes.value.forEach((item: any) => {
             const addr = item.address || {};
             const villageName = addr.village || addr.hamlet || '';
             const mohallaName = addr.neighbourhood || addr.suburb || addr.residential || addr.quarter || '';
             const roadName = addr.road || '';
-            const mainName = villageName || mohallaName || roadName || addr.city_district || addr.town || addr.city || item.display_name.split(',')[0];
+            const mainName =
+              villageName ||
+              mohallaName ||
+              roadName ||
+              addr.city_district ||
+              addr.town ||
+              addr.city ||
+              item.display_name.split(',')[0];
             const city = addr.city || addr.town || addr.district || addr.state_district || '';
             const state = addr.state || '';
             const postcode = addr.postcode || '';
             const sub = [city, state, postcode].filter(Boolean).join(', ') || item.display_name;
-            const tag = villageName ? 'Gaon / Village' : (mohallaName ? 'Mohalla' : (state ? state.slice(0, 10) : 'India'));
+            const tag = villageName
+              ? 'Village'
+              : mohallaName
+              ? 'Area'
+              : state
+              ? state.slice(0, 12)
+              : 'India';
 
-            const formattedTitle = mainName ? `${mainName}, ${city || state}` : item.display_name.split(',').slice(0, 2).join(', ');
+            const formattedTitle = mainName
+              ? `${mainName}${city ? `, ${city}` : state ? `, ${state}` : ''}`
+              : item.display_name.split(',').slice(0, 2).join(', ');
 
-            // Avoid exact duplicates from Google
-            if (!items.some(i => i.name.toLowerCase() === formattedTitle.toLowerCase() || i.sub.toLowerCase() === sub.toLowerCase())) {
+            if (
+              !items.some(
+                (i) =>
+                  i.name.toLowerCase() === formattedTitle.toLowerCase() ||
+                  i.sub.toLowerCase() === sub.toLowerCase()
+              )
+            ) {
               items.push({
                 name: formattedTitle,
-                sub: sub,
-                tag: tag,
+                sub,
+                tag,
                 pincode: postcode
               });
             }
@@ -192,19 +216,22 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
         }
 
         setLiveSuggestions(items);
-      } catch (e) {
-        // Fallback to local curated results
+      } catch {
+        // Fallback to curated matches
       } finally {
         setIsSearchingLive(false);
       }
-    }, 280);
+    }, 260);
 
     return () => clearTimeout(timeout);
   }, [manualQuery]);
 
-  // Load existing doorstep details if present and sync selected zone
+  // Sync saved doorstep details on open
   useEffect(() => {
     if (isOpen) {
+      setManualQuery('');
+      setStep('select');
+      setGpsError('');
       if (currentZone && !currentZone.includes('Pari Chowk') && !currentZone.includes('Ansal Golf')) {
         setSelectedArea(currentZone);
       } else {
@@ -221,15 +248,15 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
             if (parsed.streetGali) setStreetBuilding(parsed.streetGali);
             if (parsed.landmark) setLandmark(parsed.landmark);
             if (parsed.addressTag) setAddressTag(parsed.addressTag);
+            if (parsed.fullCompleteAddress) setSavedCompleteAddress(parsed.fullCompleteAddress);
           }
         }
-      } catch (e) {}
+      } catch {}
     }
   }, [isOpen, currentZone]);
 
   if (!isOpen) return null;
 
-  // Hyperlocal Pinpoint GPS Geolocation with Native Android Capacitor support
   const handleUseCurrentLocation = async () => {
     setGpsError('');
     setIsDetectingGps(true);
@@ -238,7 +265,6 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
       let lat: number | null = null;
       let lon: number | null = null;
 
-      // Stage 1: Try Native Hardware GPS on Android/iOS via Capacitor Geolocation
       if (Capacitor.isNativePlatform()) {
         try {
           const perm = await Geolocation.checkPermissions();
@@ -246,28 +272,25 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
             await Geolocation.requestPermissions();
           }
 
-          // Two-Tier Live Hardware Fetch:
-          // Try High-Accuracy GPS first with a 6s race. If slow or indoors, immediately fallback to Cell Tower / WiFi trilateration
           const pos = await Promise.race([
             Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 6000, maximumAge: 0 }),
             new Promise<any>((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000))
-          ]).catch(() => {
-            return Geolocation.getCurrentPosition({ enableHighAccuracy: false, timeout: 5000, maximumAge: 0 });
-          });
+          ]).catch(() =>
+            Geolocation.getCurrentPosition({ enableHighAccuracy: false, timeout: 5000, maximumAge: 0 })
+          );
 
           if (pos?.coords) {
             lat = pos.coords.latitude;
             lon = pos.coords.longitude;
           }
         } catch (capErr) {
-          console.warn('Capacitor native GPS attempt warning, using fallback:', capErr);
+          console.warn('Capacitor native GPS attempt warning:', capErr);
         }
       }
 
-      // Stage 2: Browser Navigator Geolocation (Two-tier fallback: High Accuracy -> Fast Cell Network)
       if (lat === null || lon === null) {
         if (!navigator.geolocation) {
-          setGpsError('Geolocation is not supported by your device. Please select or search your area.');
+          setGpsError('Geolocation is not supported on this device. Please search your area.');
           setIsDetectingGps(false);
           return;
         }
@@ -276,7 +299,6 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
           navigator.geolocation.getCurrentPosition(
             (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
             () => {
-              // High accuracy failed or timed out, immediately try fast network position
               navigator.geolocation.getCurrentPosition(
                 (pos2) => resolve({ lat: pos2.coords.latitude, lon: pos2.coords.longitude }),
                 () => resolve(null),
@@ -294,33 +316,40 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
       }
 
       if (lat === null || lon === null) {
-        setGpsError('GPS signal weak or location permission not granted. Please search your village, street or area.');
+        setGpsError('GPS signal weak or location permission denied. Type your area above.');
         setIsDetectingGps(false);
         return;
       }
 
-      // Stage 3: Universal Reverse Geocode (Google Places + OSM Cadastral Hierarchy)
       const result = await reverseGeocodeGoogle(lat, lon);
       const detectedZone = result.areaCity || `${result.city}, ${result.state}`;
       setSelectedArea(detectedZone);
       if (result.houseNo) setHouseNo(result.houseNo);
       if (result.streetGali) setStreetBuilding(result.streetGali);
       if (result.landmark) setLandmark(result.landmark);
-      // Synchronize immediately with global app bar so background doesn't show old location
+
+      const fullPreview = [
+        result.houseNo ? `House ${result.houseNo}` : '',
+        result.streetGali,
+        result.landmark ? `Near ${result.landmark}` : '',
+        detectedZone
+      ]
+        .filter(Boolean)
+        .join(', ');
+      setSavedCompleteAddress(fullPreview);
+
       try {
         localStorage.setItem('quickserve_active_zone', detectedZone);
-        onSelectZone(detectedZone);
-      } catch (e) {}
-      setStep('doorstep');
-    } catch (err: any) {
-      setGpsError('Could not resolve GPS location. Please select from popular areas or enter manually.');
+        onSelectZone(detectedZone, fullPreview);
+      } catch {}
+    } catch {
+      setGpsError('Could not detect GPS location. Search your area above.');
     } finally {
       setIsDetectingGps(false);
     }
   };
 
   const handleSelectArea = async (area: string, item?: LocalityItem) => {
-    // If clicked item has Google Place ID, resolve full place details instantly
     if (item?.placeId) {
       try {
         const details = await getPlaceDetailsGoogle(item.placeId);
@@ -342,316 +371,304 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
   };
 
   const handleConfirmAndSave = () => {
+    const cleanArea = selectedArea.trim() || manualQuery.trim() || 'Greater Noida';
     const fullComplete = [
       houseNo ? `Flat/House ${houseNo}` : '',
       streetBuilding,
       landmark ? `Near ${landmark}` : '',
-      selectedArea
-    ].filter(Boolean).join(', ');
+      cleanArea
+    ]
+      .filter(Boolean)
+      .join(', ');
 
-    localStorage.setItem('quickserve_active_zone', selectedArea);
-    localStorage.setItem('quickserve_doorstep_details', JSON.stringify({
-      houseNo,
-      streetGali: streetBuilding,
-      landmark,
-      areaCity: selectedArea,
-      addressTag,
-      fullCompleteAddress: fullComplete
-    }));
+    localStorage.setItem('quickserve_active_zone', cleanArea);
+    localStorage.setItem(
+      'quickserve_doorstep_details',
+      JSON.stringify({
+        houseNo,
+        streetGali: streetBuilding,
+        landmark,
+        areaCity: cleanArea,
+        addressTag,
+        fullCompleteAddress: fullComplete
+      })
+    );
     localStorage.setItem('quickserve_user_address', fullComplete);
 
-    onSelectZone(selectedArea, fullComplete);
+    onSelectZone(cleanArea, fullComplete);
     onClose();
   };
 
-  // Filter local curated database
   const qClean = manualQuery.trim().toLowerCase();
   const localMatches = qClean
     ? CURATED_LOCALITIES.filter(
-        a =>
+        (a) =>
           a.name.toLowerCase().includes(qClean) ||
           a.sub.toLowerCase().includes(qClean) ||
           a.tag.toLowerCase().includes(qClean) ||
           (a.pincode && a.pincode.includes(qClean))
       )
-    : CURATED_LOCALITIES.slice(0, 10);
+    : [];
 
-  // Combine local matches + live API suggestions (deduped by name)
   const combinedSuggestions: LocalityItem[] = [...localMatches];
-  liveSuggestions.forEach(live => {
+  liveSuggestions.forEach((live) => {
     const exists = combinedSuggestions.some(
-      c => c.name.toLowerCase() === live.name.toLowerCase() || c.sub.toLowerCase() === live.sub.toLowerCase()
+      (c) => c.name.toLowerCase() === live.name.toLowerCase() || c.sub.toLowerCase() === live.sub.toLowerCase()
     );
     if (!exists) {
       combinedSuggestions.push(live);
     }
   });
 
+  const displayAddress = savedCompleteAddress || selectedArea || currentZone || 'Tap "Use current location" or search your area';
+
   return (
-    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-slate-900/60 p-0 sm:p-4 backdrop-blur-xs overscroll-contain">
-      <div className="w-full max-w-lg bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90dvh] sm:max-h-[85vh] animate-in slide-in-from-bottom duration-200">
+    <div className="fixed inset-0 z-[100] bg-white sm:bg-slate-900/55 sm:backdrop-blur-xs flex items-stretch sm:items-center justify-center sm:p-4 overscroll-contain">
+      <div className="w-full h-full sm:h-[85vh] sm:max-h-[720px] sm:max-w-md bg-white sm:rounded-3xl sm:shadow-2xl sm:border sm:border-slate-200 flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200">
         
-        {/* Header - Fixed & Protected from Notch/Status Bar */}
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
-            {step === 'doorstep' && (
-              <button
-                type="button"
-                onClick={() => setStep('select')}
-                className="p-1.5 -ml-1.5 text-slate-600 hover:text-pink-600 rounded-lg hover:bg-pink-50 transition-all active:scale-95 cursor-pointer"
-                title="Back to area selection"
-              >
-                <ArrowLeft className="w-5 h-5" />
-              </button>
-            )}
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                {step === 'select' ? 'Select Your Location' : 'Confirm Doorstep Address'}
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {step === 'select' ? 'Find available services near you' : 'Ensures partner arrives at the exact door'}
-              </p>
-            </div>
-          </div>
+        {/* Swish-Style Clean Minimal White Top Bar */}
+        <div className="px-4 pt-3 pb-3 flex items-center gap-3 bg-white shrink-0">
           <button
             type="button"
-            onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors"
+            onClick={() => {
+              if (step === 'doorstep') {
+                setStep('select');
+              } else {
+                onClose();
+              }
+            }}
+            className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 active:scale-90 text-slate-800 flex items-center justify-center transition-all cursor-pointer shrink-0"
+            title="Back"
           >
-            <X className="w-5 h-5" />
+            {step === 'doorstep' ? <ArrowLeft className="w-4 h-4" /> : <ChevronLeft className="w-5 h-5" />}
           </button>
+
+          <h2 className="text-[17px] font-bold text-slate-900 tracking-tight truncate font-heading">
+            {step === 'doorstep'
+              ? 'Enter doorstep details'
+              : qClean
+              ? 'Search area or apartment name'
+              : 'Select a location'}
+          </h2>
         </div>
 
-        {/* Modal Body - Scrollable & Flexible */}
-        <div className="p-5 overflow-y-auto space-y-5 flex-1 min-h-0 overscroll-contain">
-          
+        {/* Body Content */}
+        <div className="flex-1 overflow-y-auto px-4 pb-6 overscroll-contain">
           {step === 'select' ? (
-            <>
-              {/* GPS Option */}
-              <button
-                type="button"
-                onClick={handleUseCurrentLocation}
-                disabled={isDetectingGps}
-                className="w-full p-3.5 bg-pink-50/70 hover:bg-pink-100/80 border border-pink-200 rounded-xl flex items-center gap-3 text-left transition-colors group cursor-pointer"
-              >
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-r from-pink-600 to-rose-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                  {isDetectingGps ? (
-                    <RefreshCw className="w-5 h-5 animate-spin" />
-                  ) : (
-                    <Navigation className="w-5 h-5" />
-                  )}
+            <div className="space-y-5">
+              {/* Swish-Style Rounded Search Location Bar (Pink Icon) */}
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#E11D48]">
+                  <Search className="w-4 h-4 stroke-[2.5]" />
                 </div>
-                <div className="flex-1">
-                  <p className="text-sm font-bold text-[#1F121C]">
-                    {isDetectingGps ? 'Detecting current location...' : 'Use Current Location'}
-                  </p>
-                  <p className="text-xs text-pink-600 mt-0.5 font-medium">
-                    Using GPS (Requires browser permission)
-                  </p>
-                </div>
-              </button>
-
-              {gpsError && (
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800">
-                  {gpsError}
-                </div>
-              )}
-
-              {/* Manual Search Input with Rapido-style Suggestions */}
-              <div>
-                <label className="block text-xs font-bold text-[#1F121C] uppercase tracking-wider mb-2">
-                  Or enter location manually
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-pink-400">
-                    <Search className="w-4 h-4" />
-                  </div>
-                  <input
-                    type="text"
-                    value={manualQuery}
-                    onChange={(e) => setManualQuery(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && manualQuery.trim()) {
-                        e.preventDefault();
-                        handleSelectArea(manualQuery.trim());
-                      }
-                    }}
-                    placeholder="Type city or sector (e.g. Begusarai, Harrakh, Pari Chowk, Sector 62)..."
-                    className="w-full pl-10 pr-9 py-2.5 text-sm bg-slate-50 border border-pink-100 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-pink-500/20 focus:border-pink-500 text-[#1F121C] placeholder-slate-400 transition-all shadow-2xs"
-                  />
-                  {manualQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setManualQuery('')}
-                      className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-
-                {/* Instant "Deliver to typed address" Button */}
-                {manualQuery.trim() && (
+                <input
+                  type="text"
+                  value={manualQuery}
+                  onChange={(e) => setManualQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && manualQuery.trim()) {
+                      e.preventDefault();
+                      handleSelectArea(manualQuery.trim());
+                    }
+                  }}
+                  placeholder="Search location"
+                  className="w-full pl-10 pr-9 py-3 text-sm bg-white border border-slate-200 rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] focus:outline-none focus:border-[#E11D48] focus:ring-2 focus:ring-pink-500/15 text-slate-900 placeholder-slate-400 transition-all"
+                />
+                {manualQuery && (
                   <button
                     type="button"
-                    onClick={() => handleSelectArea(manualQuery.trim())}
-                    className="w-full mt-2.5 p-3 bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-700 hover:to-rose-700 active:scale-[0.98] text-white rounded-xl flex items-center justify-between shadow-md shadow-pink-500/20 transition-all cursor-pointer group"
+                    onClick={() => setManualQuery('')}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-700 cursor-pointer"
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center shrink-0">
-                        <MapPin className="w-4 h-4 text-white" />
-                      </div>
-                      <div className="text-left min-w-0">
-                        <p className="text-[10px] uppercase tracking-wider text-pink-100 font-bold">Deliver to this custom address</p>
-                        <p className="text-sm font-extrabold text-white truncate">&quot;{manualQuery.trim()}&quot;</p>
-                      </div>
-                    </div>
-                    <span className="px-3 py-1 bg-white/20 hover:bg-white/30 rounded-lg text-xs font-bold text-white shrink-0 transition-colors">
-                      Select &rarr;
-                    </span>
+                    <X className="w-4 h-4" />
                   </button>
                 )}
               </div>
 
-              {/* Suggestions / Popular Localities List - Rapido Style */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <p className="text-xs font-bold text-slate-600 uppercase tracking-wider">
-                    {manualQuery.trim() ? `Search Suggestions (${combinedSuggestions.length})` : 'Popular Service Localities'}
-                  </p>
-                  {isSearchingLive && (
-                    <span className="text-[11px] font-semibold text-pink-600 flex items-center gap-1 animate-pulse">
-                      <RefreshCw className="w-3 h-3 animate-spin" />
-                      <span>Finding exact places...</span>
-                    </span>
-                  )}
-                </div>
-
-                {combinedSuggestions.length === 0 && !isSearchingLive ? (
-                  <div className="p-6 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">
-                    <MapPin className="w-6 h-6 text-slate-400 mx-auto mb-1.5" />
-                    <p className="text-xs font-bold text-slate-700">No matching place found in index</p>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      You can still select &quot;{manualQuery}&quot; using the pink button above.
+              {/* VIEW A: Clean Selected Address + Use Current Location (Matches Swish Screenshot 5) */}
+              {!qClean ? (
+                <div className="space-y-4">
+                  {/* Selected Address */}
+                  <div className="pt-0.5">
+                    <h3 className="text-[15px] font-bold text-slate-900 font-heading">
+                      Selected Address
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                      {displayAddress}
                     </p>
                   </div>
-                ) : (
-                  <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                    {combinedSuggestions.map((item, idx) => {
-                      const isSelected = selectedArea.toLowerCase() === item.name.toLowerCase();
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => handleSelectArea(item.name, item)}
-                          className={`w-full p-3 rounded-xl border text-left flex items-center justify-between gap-3 transition-all cursor-pointer group ${
-                            isSelected
-                              ? 'bg-pink-50 border-pink-300 text-pink-900 shadow-2xs font-medium'
-                              : 'bg-white border-slate-200 hover:border-pink-300 hover:bg-pink-50/30 text-slate-800 hover:shadow-xs'
-                          }`}
-                        >
-                          <div className="flex items-center gap-3 min-w-0 flex-1">
-                            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-                              isSelected ? 'bg-pink-600 text-white' : 'bg-pink-50 text-pink-600 group-hover:bg-pink-100'
-                            }`}>
-                              <MapPin className="w-4 h-4" />
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <p className="text-sm font-bold text-slate-900 truncate group-hover:text-pink-600 transition-colors">
-                                {item.name}
-                              </p>
-                              <p className="text-xs text-slate-500 truncate mt-0.5">
-                                {item.sub}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="text-right shrink-0">
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md block mb-0.5 border ${
-                              item.tag.includes('Google')
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : item.tag.includes('Gaon') || item.tag.includes('Village')
-                                ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                : item.tag.includes('Mohalla')
-                                ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                                : 'bg-slate-100 text-slate-600 border-slate-200'
-                            }`}>
-                              {item.tag}
-                            </span>
-                            {item.pincode && (
-                              <span className="text-[10px] text-slate-400 font-mono">
-                                PIN {item.pincode}
-                              </span>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
+
+                  {/* Use Current Location Button (Clean Outlined Pill with Pink Icon & Text) */}
+                  <button
+                    type="button"
+                    onClick={handleUseCurrentLocation}
+                    disabled={isDetectingGps}
+                    className="w-full py-3.5 px-4 bg-white hover:bg-pink-50/40 active:scale-[0.99] border border-slate-200 rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-center gap-2 text-sm font-bold text-[#E11D48] transition-all cursor-pointer disabled:opacity-60"
+                  >
+                    {isDetectingGps ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin text-[#E11D48]" />
+                        <span>Detecting current location...</span>
+                      </>
+                    ) : (
+                      <>
+                        <LocateFixed className="w-4 h-4 text-[#E11D48]" />
+                        <span>Use current location</span>
+                      </>
+                    )}
+                  </button>
+
+                  {gpsError && (
+                    <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-medium">
+                      {gpsError}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                /* VIEW B: Clean Swish-Style Search Results List (Matches Swish Screenshot 2) */
+                <div className="pt-1 animate-in fade-in duration-150">
+                  <div className="flex items-center justify-between mb-2">
+                    <h3 className="text-sm font-bold text-slate-900 font-heading">
+                      Search Results
+                    </h3>
+                    {isSearchingLive && (
+                      <span className="text-[11px] font-semibold text-[#E11D48] flex items-center gap-1">
+                        <RefreshCw className="w-3 h-3 animate-spin" />
+                        <span>Searching...</span>
+                      </span>
+                    )}
                   </div>
-                )}
-              </div>
-            </>
+
+                  <div className="divide-y divide-slate-100">
+                    {combinedSuggestions.map((item, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => handleSelectArea(item.name, item)}
+                        className="w-full py-3.5 px-1 text-left flex items-center justify-between gap-3 hover:bg-slate-50/70 active:bg-pink-50/40 transition-colors cursor-pointer group"
+                      >
+                        <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                          <div className="pt-0.5 text-[#E11D48] shrink-0">
+                            <Navigation className="w-4 h-4 fill-[#E11D48]/15" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[15px] font-bold text-slate-900 group-hover:text-[#E11D48] transition-colors leading-snug">
+                              {item.name}
+                            </p>
+                            <p className="text-xs text-slate-500 mt-0.5 line-clamp-2 leading-relaxed">
+                              {item.sub}
+                            </p>
+                          </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-[#E11D48]/70 shrink-0" />
+                      </button>
+                    ))}
+
+                    {/* Custom typed fallback row */}
+                    <button
+                      type="button"
+                      onClick={() => handleSelectArea(manualQuery.trim())}
+                      className="w-full py-3.5 px-1 text-left flex items-center justify-between gap-3 hover:bg-pink-50/40 transition-colors cursor-pointer group"
+                    >
+                      <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                        <div className="pt-0.5 text-[#E11D48] shrink-0">
+                          <MapPin className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-bold text-[#E11D48] leading-snug">
+                            Use &ldquo;{manualQuery.trim()}&rdquo;
+                          </p>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Proceed with this typed location
+                          </p>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-[#E11D48] shrink-0" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           ) : (
-            /* STEP 2: DOORSTEP DETAILS */
-            <div className="space-y-4">
-              <div className="p-3 bg-pink-50/80 border border-pink-200 rounded-xl flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <MapPin className="w-4 h-4 text-pink-600 shrink-0" />
-                  <div>
-                    <p className="text-xs font-semibold text-pink-900">Selected Locality</p>
-                    <p className="text-sm text-pink-800 font-medium">{selectedArea}</p>
+            /* STEP 2: DOORSTEP ADDRESS FORM */
+            <div className="space-y-4 pt-1 animate-in fade-in duration-200">
+              <div className="p-3.5 bg-pink-50/70 border border-pink-100 rounded-2xl flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Navigation className="w-4 h-4 text-[#E11D48] shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold text-[#E11D48] uppercase tracking-wide">
+                      Selected Area
+                    </p>
+                    <p className="text-sm font-bold text-slate-900 truncate">
+                      {selectedArea || 'Enter area below'}
+                    </p>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setStep('select')}
-                  className="text-xs font-semibold text-pink-600 hover:underline cursor-pointer"
+                  className="text-xs font-bold text-[#E11D48] hover:underline shrink-0 cursor-pointer"
                 >
                   Change
                 </button>
               </div>
 
+              {!selectedArea && (
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                    City / Area / Locality <span className="text-[#E11D48]">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={selectedArea}
+                    onChange={(e) => setSelectedArea(e.target.value)}
+                    placeholder="e.g. Harrakh, Begusarai or Sector 62, Noida"
+                    className="w-full px-4 py-3 text-sm bg-white border border-slate-200 rounded-2xl focus:outline-none focus:border-[#E11D48] focus:ring-2 focus:ring-pink-500/15 text-slate-900"
+                  />
+                </div>
+              )}
+
               <div>
-                <label className="block text-xs font-semibold text-[#1F121C] mb-1">
-                  House / Flat / Floor Number <span className="text-pink-600">*</span>
+                <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                  House / Flat / Floor No. <span className="text-[#E11D48]">*</span>
                 </label>
                 <input
                   type="text"
-                  required
                   value={houseNo}
                   onChange={(e) => setHouseNo(e.target.value)}
                   placeholder="e.g. Flat 402, Tower B"
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-pink-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-pink-500 text-[#1F121C]"
+                  className="w-full px-4 py-3 text-sm bg-white border border-slate-200 rounded-2xl focus:outline-none focus:border-[#E11D48] focus:ring-2 focus:ring-pink-500/15 text-slate-900"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#1F121C] mb-1">
-                  Apartment / Society / Street
+                <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                  Apartment / Road / Mohalla
                 </label>
                 <input
                   type="text"
                   value={streetBuilding}
                   onChange={(e) => setStreetBuilding(e.target.value)}
-                  placeholder="e.g. ATS Greens / Golf Links / Main Street"
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-pink-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-pink-500 text-[#1F121C]"
+                  placeholder="e.g. Knowledge Park 3 / Main Road"
+                  className="w-full px-4 py-3 text-sm bg-white border border-slate-200 rounded-2xl focus:outline-none focus:border-[#E11D48] focus:ring-2 focus:ring-pink-500/15 text-slate-900"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#1F121C] mb-1">
+                <label className="block text-xs font-bold text-slate-800 mb-1.5">
                   Nearby Landmark (Optional)
                 </label>
                 <input
                   type="text"
                   value={landmark}
                   onChange={(e) => setLandmark(e.target.value)}
-                  placeholder="e.g. Near Mother Dairy / Gate No. 2"
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-pink-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-pink-500 text-[#1F121C]"
+                  placeholder="e.g. Near Metro Gate 2"
+                  className="w-full px-4 py-3 text-sm bg-white border border-slate-200 rounded-2xl focus:outline-none focus:border-[#E11D48] focus:ring-2 focus:ring-pink-500/15 text-slate-900"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#1F121C] mb-1.5">
+                <label className="block text-xs font-bold text-slate-800 mb-1.5">
                   Save Address As
                 </label>
                 <div className="flex gap-2">
@@ -660,9 +677,9 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
                       key={tag}
                       type="button"
                       onClick={() => setAddressTag(tag)}
-                      className={`flex-1 py-2 px-3 text-xs font-medium rounded-xl border flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                      className={`flex-1 py-2.5 px-3 text-xs font-bold rounded-xl border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                         addressTag === tag
-                          ? 'bg-gradient-to-r from-pink-600 to-rose-600 text-white border-pink-600 shadow-sm'
+                          ? 'bg-[#E11D48] text-white border-[#E11D48] shadow-xs'
                           : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
@@ -676,55 +693,35 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
               </div>
             </div>
           )}
-
         </div>
 
-        {/* Footer - Pinned & Protected from Android Gesture Pill / Home Bar */}
-        <div className="p-4 border-t border-pink-100 bg-slate-50 flex items-center justify-between shrink-0 pb-[max(env(safe-area-inset-bottom,0px),16px)]">
-          {step === 'doorstep' ? (
-            <>
-              <button
-                type="button"
-                onClick={() => setStep('select')}
-                className="px-4 py-2.5 text-xs font-semibold text-[#705869] hover:text-[#1F121C] cursor-pointer"
-              >
-                &larr; Back
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmAndSave}
-                className="px-5 py-2.5 bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-700 hover:to-rose-700 text-white font-bold text-xs rounded-xl shadow-md shadow-pink-500/20 flex items-center gap-1.5 transition-all cursor-pointer active:scale-[0.98]"
-              >
-                <Check className="w-4 h-4" />
-                <span>Confirm Address</span>
-              </button>
-            </>
+        {/* Bottom Sticky Full-Width Hot Pink CTA Button (Matches Swish Screenshot 5) */}
+        <div className="px-4 pt-2 pb-[max(env(safe-area-inset-bottom,0px),16px)] bg-white border-t border-slate-100 shrink-0">
+          {step === 'select' ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (!selectedArea && manualQuery.trim()) {
+                  setSelectedArea(manualQuery.trim());
+                }
+                setStep('doorstep');
+              }}
+              className="w-full py-3.5 bg-gradient-to-r from-[#E11D48] to-[#EC4899] hover:from-[#BE123C] hover:to-[#DB2777] active:scale-[0.99] text-white font-bold text-sm rounded-2xl shadow-lg shadow-pink-500/20 flex items-center justify-center gap-2 transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4 stroke-[2.5]" />
+              <span>Add new address</span>
+            </button>
           ) : (
-            <div className="w-full flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <span className="text-[10px] text-[#705869] uppercase font-bold tracking-wider block">Target Location</span>
-                <span className="text-xs font-bold text-[#1F121C] truncate block">
-                  {manualQuery.trim() || selectedArea || 'Select your city/locality'}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  const target = manualQuery.trim() || selectedArea;
-                  if (!target) {
-                    setGpsError('Please type your city/locality or choose from the list below.');
-                    return;
-                  }
-                  handleSelectArea(target);
-                }}
-                className="px-5 py-2.5 bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-700 hover:to-rose-700 text-white text-xs font-bold rounded-xl shadow-md shadow-pink-500/20 hover:shadow-lg transition-all cursor-pointer shrink-0"
-              >
-                Next &rarr;
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleConfirmAndSave}
+              className="w-full py-3.5 bg-gradient-to-r from-[#E11D48] to-[#EC4899] hover:from-[#BE123C] hover:to-[#DB2777] active:scale-[0.99] text-white font-bold text-sm rounded-2xl shadow-lg shadow-pink-500/20 flex items-center justify-center gap-2 transition-all cursor-pointer"
+            >
+              <Check className="w-4 h-4 stroke-[2.5]" />
+              <span>Confirm & Save Address</span>
+            </button>
           )}
         </div>
-
       </div>
     </div>
   );

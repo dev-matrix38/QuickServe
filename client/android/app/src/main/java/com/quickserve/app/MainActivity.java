@@ -24,14 +24,14 @@ public class MainActivity extends BridgeActivity {
             }
         }
 
-        // Apply Navigation Bar Bottom Insets as Padding to Root Content View
-        // Physically guarantees the 3-button navigation bar NEVER overlaps the app's bottom bar
+        // Apply Full System Bars (Top Status Bar + Bottom Nav Bar) Insets as Padding
+        // Physically guarantees neither status bar nor 3-button navigation bar overlaps app UI
         View contentView = findViewById(android.R.id.content);
         if (contentView != null) {
             ViewCompat.setOnApplyWindowInsetsListener(contentView, (v, insets) -> {
-                Insets navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars());
-                v.setPadding(0, 0, 0, navBars.bottom);
-                return insets;
+                Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+                v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
+                return WindowInsetsCompat.CONSUMED;
             });
         }
 
