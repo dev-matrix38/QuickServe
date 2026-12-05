@@ -31,6 +31,7 @@ import {
 import { playDoorbellChime } from '../utils/sound';
 import { LiveTrackingModal } from './LiveTrackingModal';
 import { useBackHandler } from '../utils/backStack';
+import skyCloudsHeader from '../assets/sky_clouds_header.jpg';
 
 interface CleanCustomerAppProps {
   currentUser: CustomerUser;
@@ -476,48 +477,54 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
       {/* ================================================================= */}
       {activeTab === 'home' && (
         <div className="flex-1 pb-32 animate-in fade-in duration-200">
-          {/* VIBRANT SWISH-STYLE HOT PINK HERO HEADER (No status bar collision) */}
-          <header className="relative bg-gradient-to-b from-[#EC4899] via-[#E11D48] to-[#DB2777] text-white overflow-hidden rounded-b-[24px] shadow-md">
-            {/* Subtle Decorative Circles Like Swish Header */}
-            <div className="absolute -top-12 -right-8 w-44 h-44 rounded-full bg-white/10 pointer-events-none" />
-            <div className="absolute top-6 right-24 w-24 h-24 rounded-full bg-white/10 pointer-events-none" />
-            <div className="absolute -bottom-16 -left-10 w-48 h-48 rounded-full bg-black/5 pointer-events-none" />
+          {/* CLEAN AIRY SKY & CLOUDS TOP HEADER (Matches Clean Sky Preview + Pink Promo Card) */}
+          <header className="relative bg-white text-slate-900 overflow-hidden">
+            {/* Realistic Bright Sky & Clouds Backdrop Fading Into Pure White */}
+            <div className="absolute inset-x-0 top-0 h-44 sm:h-48 pointer-events-none select-none overflow-hidden">
+              <img
+                src={skyCloudsHeader}
+                alt=""
+                className="w-full h-full object-cover object-top"
+              />
+              <div className="absolute inset-0 bg-gradient-to-b from-white/10 via-white/35 to-white" />
+            </div>
 
-            <div className="max-w-5xl mx-auto px-4 pt-3.5 pb-4 space-y-3 relative z-10">
+            <div className="max-w-5xl mx-auto px-4 pt-4 pb-2 space-y-3 relative z-10">
               {/* Row 1: Delivery ETA + Location (Left) | Earn Pill + Profile Circle (Right) */}
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => setIsLocationModalOpen(true)}
-                  className="text-left min-w-0 flex-1 cursor-pointer group active:opacity-90 transition-opacity"
+                  className="text-left min-w-0 flex-1 cursor-pointer group active:opacity-85 transition-opacity"
                 >
-                  <p className="text-[22px] sm:text-2xl font-black tracking-tight leading-none text-white font-heading">
+                  <p className="text-[20px] sm:text-2xl font-black tracking-tight leading-none text-slate-900 font-heading drop-shadow-[0_1px_1px_rgba(255,255,255,0.8)]">
                     15 Minutes
                   </p>
-                  <div className="mt-1 flex items-center gap-1 text-white/95 text-xs font-semibold max-w-[230px] sm:max-w-sm">
+                  <div className="mt-1 flex items-center gap-1 text-slate-800 text-xs font-bold max-w-[230px] sm:max-w-sm">
+                    <Navigation className="w-3 h-3 text-[#E11D48] fill-[#E11D48]/20 shrink-0" />
                     <span className="truncate">
                       {activeCityZone || 'Select your delivery location'}
                     </span>
-                    <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-90" />
+                    <ChevronDown className="w-3.5 h-3.5 shrink-0 text-slate-700" />
                   </div>
                 </button>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  {/* Desktop Partner & Orders Pills */}
+                  {/* Desktop Partner Pill */}
                   <button
                     type="button"
                     onClick={() => onSwitchToPartnerPortal(false)}
-                    className="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-bold backdrop-blur-xs cursor-pointer transition-colors"
+                    className="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/85 hover:bg-white border border-slate-200/80 text-slate-800 text-xs font-bold backdrop-blur-xs cursor-pointer transition-colors shadow-2xs"
                   >
-                    <Briefcase className="w-3.5 h-3.5" />
+                    <Briefcase className="w-3.5 h-3.5 text-[#E11D48]" />
                     <span>Partner</span>
                   </button>
 
-                  {/* EARN ₹250+ White Pill Badge (Matches Swish Image 4) */}
+                  {/* EARN ₹250+ Clean White Pill Badge with Pink Arrow */}
                   <button
                     type="button"
                     onClick={handleShareInvite}
-                    className="flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full bg-white text-slate-900 shadow-sm active:scale-95 transition-transform cursor-pointer"
+                    className="flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full bg-white/95 border border-pink-100 text-slate-900 shadow-xs active:scale-95 transition-transform cursor-pointer"
                   >
                     <div className="text-left leading-none">
                       <span className="text-[8px] font-black uppercase text-[#E11D48] block">EARN +</span>
@@ -528,16 +535,16 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                     </span>
                   </button>
 
-                  {/* Circular Account Button (Matches Swish Image 4 -> opens Image 3 Account) */}
+                  {/* Circular Account Button Over Clouds (Matches Reference Screenshot) */}
                   <button
                     type="button"
                     onClick={() => navigateCustomer({ activeTab: 'profile' })}
-                    className="w-9 h-9 rounded-full bg-[#9D174D]/55 hover:bg-[#9D174D]/75 border border-white/25 text-white flex items-center justify-center shadow-xs active:scale-90 transition-all cursor-pointer relative"
+                    className="w-9 h-9 rounded-full bg-slate-400/40 hover:bg-slate-400/55 border border-white/60 text-white flex items-center justify-center shadow-2xs backdrop-blur-xs active:scale-90 transition-all cursor-pointer relative"
                     title="Account & Profile"
                   >
-                    <User className="w-4 h-4 fill-white/80" />
+                    <User className="w-4 h-4 fill-white text-white" />
                     {activeOrdersCount > 0 && (
-                      <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-amber-400 text-slate-900 text-[9px] font-black flex items-center justify-center border border-white">
+                      <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#E11D48] text-white text-[9px] font-black flex items-center justify-center border border-white">
                         {activeOrdersCount}
                       </span>
                     )}
@@ -546,8 +553,8 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
               </div>
 
               {/* Row 2: Crisp White Search Bar + Quick 15m Toggle + Compact New Badge Card */}
-              <div className="flex items-stretch gap-2">
-                <div className="flex-1 bg-white rounded-2xl shadow-sm flex items-center px-3 py-2 gap-2">
+              <div className="flex items-stretch gap-2 pt-1">
+                <div className="flex-1 bg-white border border-slate-200/80 rounded-2xl shadow-xs flex items-center px-3 py-2.5 gap-2">
                   <Search className="w-4 h-4 text-[#E11D48] shrink-0 stroke-[2.5]" />
                   <input
                     type="text"
@@ -565,7 +572,6 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                       <X className="w-3.5 h-3.5" />
                     </button>
                   ) : (
-                    /* Quick 15m Toggle Pill inside Search Bar (Matches Swish's VEG Toggle) */
                     <button
                       type="button"
                       onClick={() =>
@@ -588,11 +594,11 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                   )}
                 </div>
 
-                {/* Compact "NEW ON QUICKSERVE" Mini Tile (Matches Swish Right Mini Promo Tile) */}
+                {/* Compact "NEW ON QUICKSERVE" Mini Tile */}
                 <button
                   type="button"
                   onClick={() => navigateCustomer({ selectedCategoryKey: 'ac_appliances' })}
-                  className="w-[82px] sm:w-[100px] rounded-2xl bg-gradient-to-br from-[#FFF1F5] to-[#FFE4EC] border border-white/60 px-2 py-1.5 text-left flex flex-col justify-center shrink-0 shadow-sm active:scale-95 transition-transform cursor-pointer"
+                  className="w-[82px] sm:w-[100px] rounded-2xl bg-gradient-to-br from-[#FFF1F5] to-[#FFE4EC] border border-pink-100 px-2 py-1.5 text-left flex flex-col justify-center shrink-0 shadow-xs active:scale-95 transition-transform cursor-pointer"
                 >
                   <span className="text-[8px] font-black uppercase text-[#9D174D] leading-tight">
                     NEW ON<br />QUICKSERVE
@@ -603,17 +609,18 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                 </button>
               </div>
 
-              {/* Row 3: Centered Hero Offer Banner (Matches Swish "50% OFF UNLOCKED") */}
-              <div className="pt-1 pb-0.5 text-center flex flex-col items-center">
-                <div className="inline-flex items-baseline gap-1.5 bg-slate-900/85 px-3.5 py-1 rounded-2xl shadow-sm border border-white/15">
-                  <span className="text-lg sm:text-xl font-black tracking-tight text-amber-300">
+              {/* Row 3: Rounded Vibrant Hot Pink Offer Banner Card */}
+              <div className="rounded-2xl bg-gradient-to-r from-[#EC4899] via-[#E11D48] to-[#DB2777] text-white px-4 py-3 text-center flex flex-col items-center shadow-md shadow-pink-500/15 relative overflow-hidden">
+                <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-white/10 pointer-events-none" />
+                <div className="inline-flex items-baseline gap-1.5 bg-slate-900/85 px-3 py-0.5 rounded-xl border border-white/15">
+                  <span className="text-base sm:text-lg font-black tracking-tight text-amber-300">
                     50% OFF
                   </span>
-                  <span className="text-sm sm:text-base font-black tracking-wide text-white uppercase">
+                  <span className="text-xs sm:text-sm font-black tracking-wide text-white uppercase">
                     UNLOCKED
                   </span>
                 </div>
-                <p className="text-[9.5px] font-bold tracking-wider uppercase text-white/90 mt-1">
+                <p className="text-[9.5px] font-bold tracking-wider uppercase text-white/95 mt-1">
                   UP TO ₹100 OFF, ON BOOKINGS ABOVE ₹149
                 </p>
                 <button
