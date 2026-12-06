@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:partner": "tsc -b && vite build --mode partner --outDir dist-partner",
     "lint": "oxlint",
     "preview": "vite preview"
   },

@@ -4,6 +4,8 @@ node_modules/
 server/data/.token_secret
 server/data/persistent/*.bak
 /dist/
+/dist-partner/
+client/dist-partner/
 /build/
 .gradle/
 *.log
@@ -24,6 +26,8 @@ server/data/persistent/*.bak
 !server/public/QuickServe_v3.2.apk
 !server/public/QuickServe_v3.3_PhotoFix.apk
 !server/public/QuickServe_v3.4_MeeshoFix.apk
+!server/public/QuickServe_Latest.apk
+!server/public/QuickServe_Partner.apk
 client/public/*.apk
 client/public/downloads/*.apk
 client/public/downloads/

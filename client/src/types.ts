@@ -131,6 +131,16 @@ export interface Professional {
     type: string;
     timestamp: string;
   }>;
+  wallet_history?: Array<{
+    id: string;
+    type: string;
+    booking_id?: string;
+    booking_ref?: string;
+    amount: number;
+    upi_utr?: string;
+    note?: string;
+    created_at: string;
+  }>;
 }
 
 export type BookingStatus =

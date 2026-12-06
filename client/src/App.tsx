@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { CleanAuthScreen } from './components/CleanAuthScreen';
 import { CleanCustomerApp } from './components/CleanCustomerApp';
 import { CleanPartnerPortal } from './components/CleanPartnerPortal';
+import { PartnerMobileApp } from './components/PartnerMobileApp';
 import { AdminDashboard } from './components/AdminDashboard';
 import { AppSplashScreen } from './components/AppSplashScreen';
 import { InAppUpdateBanner } from './components/InAppUpdateBanner';
@@ -16,9 +17,12 @@ import { Geolocation } from '@capacitor/geolocation';
 import { reverseGeocodeGoogle } from './utils/googleMapsService';
 import { initBrowserPopstateSync, triggerBackNavigation, useBackHandler } from './utils/backStack';
 
+const IS_PARTNER_EDITION = (import.meta as any).env?.VITE_APP_ROLE === 'partner';
+
 export function App() {
   const [showSplash, setShowSplash] = useState(true);
   const [appMode, setAppMode] = useState<'customer' | 'partner' | 'admin'>(() => {
+    if (IS_PARTNER_EDITION) return 'partner';
     if (typeof window !== 'undefined') {
       const pathname = window.location.pathname.toLowerCase();
       const params = new URLSearchParams(window.location.search);
@@ -195,8 +199,9 @@ export function App() {
     };
   }, []);
 
-  // Automatic Live GPS Detection on App Launch & Resume
+  // Automatic Live GPS Detection on App Launch & Resume (Customer Edition only)
   useEffect(() => {
+    if (IS_PARTNER_EDITION) return;
     let isCancelled = false;
 
     const detectLiveLocationOnStart = async () => {
@@ -313,7 +318,7 @@ export function App() {
 
   // Register base appMode back handlers (child modals & tabs push above these in LIFO order)
   useBackHandler(
-    appMode === 'admin',
+    !IS_PARTNER_EDITION && appMode === 'admin',
     () => {
       if (typeof window !== 'undefined' && window.history?.pushState) {
         window.history.pushState({}, '', '/');
@@ -324,7 +329,7 @@ export function App() {
   );
 
   useBackHandler(
-    appMode === 'partner',
+    !IS_PARTNER_EDITION && appMode === 'partner',
     () => {
       if (typeof window !== 'undefined' && window.history?.pushState) {
         window.history.pushState({}, '', '/');
@@ -376,7 +381,7 @@ export function App() {
 
   // Splash Screen
   if (showSplash) {
-    return <AppSplashScreen onFinish={() => setShowSplash(false)} />;
+    return <AppSplashScreen mode={IS_PARTNER_EDITION ? 'partner' : 'customer'} onFinish={() => setShowSplash(false)} />;
   }
 
   // Strict Online Enforcement (Like Pronto/Rapido/Swiggy)
@@ -388,6 +393,15 @@ export function App() {
           await loadData();
         }}
       />
+    );
+  }
+
+  // STANDALONE QUICKSERVE PARTNER EDITION APK
+  if (IS_PARTNER_EDITION) {
+    return (
+      <div className="flex flex-col min-h-screen bg-[#F8FAFC]">
+        <PartnerMobileApp categories={categories} />
+      </div>
     );
   }
 

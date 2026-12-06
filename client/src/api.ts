@@ -104,6 +104,12 @@ export function setPartnerToken(token: string) {
   } catch {}
 }
 
+export function clearPartnerToken() {
+  try {
+    localStorage.removeItem(PARTNER_TOKEN_KEY);
+  } catch {}
+}
+
 export function getPartnerAuthHeaders(): Record<string, string> {
   const t = getPartnerToken();
   return t ? { Authorization: `Bearer ${t}` } : {};
@@ -817,5 +823,47 @@ export async function updateCommissionSettings(settings: Partial<CommissionSetti
   } catch (err: any) {
     return { success: false, settings: settings as CommissionSettings, message: err.message };
   }
+}
+
+export async function partnerVerifyOtp(phone: string, otp: string): Promise<{
+  success: boolean;
+  registered: boolean;
+  phone?: string;
+  professional?: Professional;
+  token?: string;
+  message?: string;
+}> {
+  const res = await fetch(`${API_BASE}/partner/auth/verify-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone, otp })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || 'OTP verification failed');
+  }
+  if (data.token) {
+    setPartnerToken(data.token);
+  }
+  return data;
+}
+
+export async function togglePartnerAvailability(
+  partnerId: string,
+  isAvailable: boolean
+): Promise<{ success: boolean; is_available: boolean; professional: Professional }> {
+  const res = await fetch(`${API_BASE}/professionals/${encodeURIComponent(partnerId)}/availability`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...getPartnerAuthHeaders()
+    },
+    body: JSON.stringify({ is_available: isAvailable })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || 'Could not update duty status');
+  }
+  return data;
 }
 

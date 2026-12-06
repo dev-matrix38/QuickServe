@@ -3,11 +3,13 @@ import React, { useEffect, useState } from 'react';
 interface AppSplashScreenProps {
   onFinish?: () => void;
   minDurationMs?: number;
+  mode?: 'customer' | 'partner';
 }
 
 export const AppSplashScreen: React.FC<AppSplashScreenProps> = ({
   onFinish,
-  minDurationMs = 1400
+  minDurationMs = 1400,
+  mode = 'customer'
 }) => {
   const [isFadingOut, setIsFadingOut] = useState(false);
 
@@ -46,7 +48,7 @@ export const AppSplashScreen: React.FC<AppSplashScreenProps> = ({
         </div>
 
         <p className="mt-3 text-[11px] sm:text-xs font-bold tracking-[0.26em] uppercase text-white/95">
-          15-MINUTE HOME SERVICES
+          {mode === 'partner' ? 'PARTNER • ON-DEMAND PROS' : '15-MINUTE HOME SERVICES'}
         </p>
       </div>
     </div>

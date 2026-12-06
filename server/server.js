@@ -182,6 +182,20 @@ app.get(['/download', '/download-apk', '/QuickServe_Latest.apk', '/QuickServe.ap
   res.status(404).send('APK not found on server');
 });
 
+// Direct Partner App APK Download Endpoint
+app.get(['/download-partner-apk', '/QuickServe_Partner.apk'], (req, res) => {
+  const partnerPath = path.resolve(__dirname, 'public/QuickServe_Partner.apk');
+  if (fs.existsSync(partnerPath)) {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.setHeader('Content-Disposition', 'attachment; filename="QuickServe_Partner.apk"');
+    return res.sendFile(partnerPath);
+  }
+  res.status(404).send('Partner APK not found on server');
+});
+
 // Lightweight Health & Ping Endpoint for Online-Only Verification
 app.get('/api/ping', (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
@@ -919,6 +933,74 @@ app.post('/api/auth/verify-otp', otpVerifyLimiter, (req, res) => {
       message: 'Logged in successfully',
       user,
       token: signedToken
+    });
+  }
+
+  if (record) {
+    record.attempts += 1;
+  }
+  res.status(400).json({ error: 'Incorrect OTP. Please enter the 4-digit verification code.' });
+});
+
+// Partner App OTP Verification & Existing Partner Sign-In
+app.post('/api/partner/auth/verify-otp', otpVerifyLimiter, (req, res) => {
+  const { phone, otp } = req.body || {};
+  if (!phone || !otp) return res.status(400).json({ error: 'Phone and OTP are required' });
+
+  const cleanPhone = String(phone).replace(/\D/g, '').slice(-10);
+  if (cleanPhone.length !== 10) {
+    return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number' });
+  }
+
+  const cleanOtp = String(otp).replace(/\D/g, '').trim();
+  const isDemo = TEST_NUMBERS.includes(cleanPhone) || cleanPhone === '9845011223';
+  const record = pendingOtps[cleanPhone];
+
+  if (record && record.expiresAt < Date.now()) {
+    delete pendingOtps[cleanPhone];
+    return res.status(400).json({ error: 'OTP expired. Please request a new verification code.' });
+  }
+
+  if (record && record.attempts >= 5) {
+    delete pendingOtps[cleanPhone];
+    return res.status(429).json({ error: 'Too many wrong OTP attempts. Please request a new OTP.' });
+  }
+
+  const providedHash = hashOtp(cleanPhone, cleanOtp, TOKEN_SECRET);
+  const hashMatches = Boolean(
+    record &&
+    record.otpHash &&
+    crypto.timingSafeEqual(Buffer.from(providedHash), Buffer.from(record.otpHash))
+  );
+
+  if ((isDemo && cleanOtp === '4821') || hashMatches) {
+    delete pendingOtps[cleanPhone];
+
+    const existingPro = professionals.find(
+      p => String(p.phone || '').replace(/\D/g, '').slice(-10) === cleanPhone
+    );
+
+    if (!existingPro) {
+      return res.json({
+        success: true,
+        registered: false,
+        phone: cleanPhone,
+        message: 'OTP verified. Complete your Partner profile to start.'
+      });
+    }
+
+    const partnerToken = signToken(
+      { role: 'partner', partnerId: existingPro.id, phone: cleanPhone },
+      TOKEN_SECRET,
+      30 * 24 * 60 * 60 * 1000
+    );
+
+    return res.json({
+      success: true,
+      registered: true,
+      professional: existingPro,
+      token: partnerToken,
+      message: 'Welcome back, Partner!'
     });
   }
 
@@ -1764,6 +1846,20 @@ app.get('/api/professionals/:id/notifications', (req, res) => {
     return res.json({ notifications: [] });
   }
   res.json({ notifications: pro.notifications || [] });
+});
+
+// Toggle Partner On-Duty / Off-Duty Availability (Requires Partner or Admin Auth)
+app.post('/api/professionals/:id/availability', (req, res) => {
+  const pro = professionals.find(p => p.id === req.params.id);
+  if (!pro) return res.status(404).json({ error: 'Professional not found' });
+  const partnerAuth = getPartnerAuth(req);
+  if (!isAdminRequest(req) && (!partnerAuth || partnerAuth.partnerId !== pro.id)) {
+    return res.status(403).json({ error: 'Partner session required to update duty status.' });
+  }
+  const nextAvailable = typeof req.body?.is_available === 'boolean' ? req.body.is_available : !pro.is_available;
+  pro.is_available = pro.verification_state === 'verified' ? nextAvailable : false;
+  try { db.updateProfessional(pro.id, pro); } catch {}
+  res.json({ success: true, is_available: pro.is_available, professional: pro });
 });
 
 // Admin Personal Work Assignment: Create and direct assign work to an official
