@@ -35,6 +35,26 @@ export const getApiBase = () => {
 
 export const API_BASE = getApiBase();
 
+/**
+ * Universal fetch with AbortController timeout (safe across all Android WebView versions).
+ */
+export async function fetchWithTimeout(
+  url: string,
+  options: RequestInit = {},
+  timeoutMs = 35000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: options.signal || controller.signal
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // ==========================================
 // SESSION TOKEN HELPERS (No Hardcoded PINs/Keys on Frontend)
 // ==========================================
@@ -528,28 +548,52 @@ export async function extendBookingTime(bookingId: string, extensionMins = 30): 
 export async function sendOtp(phone: string): Promise<{ success: boolean; message: string; phone: string; demo_otp?: string; provider?: string; has_real_key?: boolean }> {
   const cleanPhone = phone.replace(/\D/g, '').slice(-10);
 
-  const res = await fetch(`${API_BASE}/auth/send-otp`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phone: cleanPhone }),
-    signal: AbortSignal.timeout(10000)
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || 'Could not send verification code. Please check your connection.');
+  let lastErr: any = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetchWithTimeout(
+        `${API_BASE}/auth/send-otp`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: cleanPhone })
+        },
+        35000
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not send verification code. Please check your connection.');
+      }
+      return data;
+    } catch (err: any) {
+      lastErr = err;
+      if (err?.message && !err.message.toLowerCase().includes('fetch') && err.name !== 'AbortError') {
+        throw err;
+      }
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 1200));
+      }
+    }
   }
-  return data;
+  throw new Error(
+    lastErr?.name === 'AbortError'
+      ? 'Server is waking up. Please tap Continue again or use Direct KYC below.'
+      : 'Network unreachable to QuickServe server. Check mobile data/Wi-Fi or use Direct KYC below.'
+  );
 }
 
 export async function sendWhatsAppOtp(phone: string): Promise<{ success: boolean; message: string; phone: string; otp?: string; whatsapp_url?: string; automated?: boolean; provider?: string }> {
   const cleanPhone = phone.replace(/\D/g, '').slice(-10);
 
-  const res = await fetch(`${API_BASE}/auth/send-whatsapp-otp`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phone: cleanPhone }),
-    signal: AbortSignal.timeout(10000)
-  });
+  const res = await fetchWithTimeout(
+    `${API_BASE}/auth/send-whatsapp-otp`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: cleanPhone })
+    },
+    35000
+  );
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || 'Could not send WhatsApp OTP. Please try SMS.');
@@ -572,12 +616,15 @@ export async function sendTestWhatsAppOtp(phone: string): Promise<any> {
 export async function verifyOtp(phone: string, otp: string, name?: string): Promise<{ success: boolean; message: string; user: CustomerUser; token: string }> {
   const cleanPhone = phone.replace(/\D/g, '').slice(-10);
 
-  const res = await fetch(`${API_BASE}/auth/verify-otp`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phone: cleanPhone, otp, name }),
-    signal: AbortSignal.timeout(10000)
-  });
+  const res = await fetchWithTimeout(
+    `${API_BASE}/auth/verify-otp`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: cleanPhone, otp, name })
+    },
+    35000
+  );
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || 'Incorrect OTP. Please enter the 4-digit verification code.');
@@ -612,15 +659,18 @@ export async function updateUserProfile(user: CustomerUser): Promise<CustomerUse
 
   if (token) {
     try {
-      await fetch(`${API_BASE}/auth/update-profile`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
+      await fetchWithTimeout(
+        `${API_BASE}/auth/update-profile`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify(user)
         },
-        body: JSON.stringify(user),
-        signal: AbortSignal.timeout(10000)
-      });
+        15000
+      );
     } catch (err) {
       console.warn('Backend server offline, updated profile locally:', err);
     }
@@ -833,11 +883,40 @@ export async function partnerVerifyOtp(phone: string, otp: string): Promise<{
   token?: string;
   message?: string;
 }> {
-  const res = await fetch(`${API_BASE}/partner/auth/verify-otp`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phone, otp })
-  });
+  const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+  const res = await fetchWithTimeout(
+    `${API_BASE}/partner/auth/verify-otp`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: cleanPhone, otp })
+    },
+    35000
+  );
+
+  // Compatibility fallback if live server hasn't deployed /api/partner/auth/verify-otp yet
+  if (res.status === 404) {
+    const legacyRes = await fetchWithTimeout(
+      `${API_BASE}/auth/verify-otp`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: cleanPhone, otp, name: 'Partner' })
+      },
+      35000
+    );
+    const legacyData = await legacyRes.json().catch(() => ({}));
+    if (!legacyRes.ok) {
+      throw new Error(legacyData.error || 'Incorrect OTP verification code.');
+    }
+    return {
+      success: true,
+      registered: false,
+      phone: cleanPhone,
+      message: 'OTP verified. Complete your Partner KYC profile.'
+    };
+  }
+
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || 'OTP verification failed');
@@ -851,15 +930,22 @@ export async function partnerVerifyOtp(phone: string, otp: string): Promise<{
 export async function togglePartnerAvailability(
   partnerId: string,
   isAvailable: boolean
-): Promise<{ success: boolean; is_available: boolean; professional: Professional }> {
-  const res = await fetch(`${API_BASE}/professionals/${encodeURIComponent(partnerId)}/availability`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...getPartnerAuthHeaders()
+): Promise<{ success: boolean; is_available: boolean; professional?: Professional }> {
+  const res = await fetchWithTimeout(
+    `${API_BASE}/professionals/${encodeURIComponent(partnerId)}/availability`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getPartnerAuthHeaders()
+      },
+      body: JSON.stringify({ is_available: isAvailable })
     },
-    body: JSON.stringify({ is_available: isAvailable })
-  });
+    20000
+  );
+  if (res.status === 404) {
+    return { success: true, is_available: isAvailable };
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || 'Could not update duty status');

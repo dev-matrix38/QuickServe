@@ -250,6 +250,11 @@ export const PartnerMobileApp: React.FC<PartnerMobileAppProps> = ({
     }
   };
 
+  // Pre-warm backend server on launch so Render cold start completes before OTP tap
+  useEffect(() => {
+    fetch(apiUrl('/app-version')).catch(() => {});
+  }, []);
+
   useEffect(() => {
     if (!partnerProfile) return;
     fetchPartnerJobs();
@@ -428,8 +433,9 @@ export const PartnerMobileApp: React.FC<PartnerMobileAppProps> = ({
     setIsTogglingDuty(true);
     try {
       const res = await togglePartnerAvailability(partnerProfile.id, !partnerProfile.is_available);
-      setPartnerProfile(res.professional);
-      localStorage.setItem('quickserve_active_partner', JSON.stringify(res.professional));
+      const updatedPro = res.professional || { ...partnerProfile, is_available: res.is_available };
+      setPartnerProfile(updatedPro);
+      localStorage.setItem('quickserve_active_partner', JSON.stringify(updatedPro));
       playDoorbellChime();
       showToast(res.is_available ? 'You are now ON DUTY for bookings' : 'You are now OFF DUTY');
     } catch (err: any) {
@@ -691,9 +697,23 @@ export const PartnerMobileApp: React.FC<PartnerMobileAppProps> = ({
               </div>
 
               {authError && (
-                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-2 text-xs text-rose-700 font-medium">
-                  <AlertCircle className="w-4 h-4 text-[#E11D48] shrink-0" />
-                  <span>{authError}</span>
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl space-y-2 text-xs text-rose-700 font-medium">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-[#E11D48] shrink-0 mt-0.5" />
+                    <span>{authError}</span>
+                  </div>
+                  {phone.length === 10 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthError('');
+                        setAuthStep('register');
+                      }}
+                      className="text-[11px] font-extrabold text-[#E11D48] underline cursor-pointer"
+                    >
+                      Continue to Direct KYC Registration &rarr;
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -725,11 +745,27 @@ export const PartnerMobileApp: React.FC<PartnerMobileAppProps> = ({
                 {isSendingAuth ? (
                   <>
                     <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Sending OTP...</span>
+                    <span>Connecting...</span>
                   </>
                 ) : (
                   <span>Continue</span>
                 )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const clean = phone.replace(/\D/g, '').slice(-10);
+                  if (clean.length !== 10) {
+                    setAuthError('Enter your 10-digit mobile number first');
+                    return;
+                  }
+                  setAuthError('');
+                  setAuthStep('register');
+                }}
+                className="w-full py-2.5 text-xs font-bold text-[#E11D48] hover:underline text-center cursor-pointer"
+              >
+                New Partner? Fill Aadhaar KYC directly &rarr;
               </button>
             </form>
 

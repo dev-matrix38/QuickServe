@@ -8,7 +8,7 @@ import { AppSplashScreen } from './components/AppSplashScreen';
 import { InAppUpdateBanner } from './components/InAppUpdateBanner';
 import { OfflineScreen } from './components/OfflineScreen';
 import { CustomerUser, Booking, ServiceCategory } from './types';
-import { fetchCategories, fetchBookings, clearCustomerToken, API_BASE } from './api';
+import { fetchCategories, fetchBookings, clearCustomerToken, API_BASE, fetchWithTimeout } from './api';
 import { App as CapacitorApp } from '@capacitor/app';
 
 import { StatusBar, Style } from '@capacitor/status-bar';
@@ -151,18 +151,16 @@ export function App() {
       }
       try {
         const base = API_BASE.replace(/\/api\/?$/, '');
-        const res = await fetch(`${base}/api/ping`, {
+        const res = await fetchWithTimeout(`${base}/api/app-version`, {
           method: 'GET',
-          cache: 'no-store',
-          signal: AbortSignal.timeout(3500)
-        }).catch(() => null);
+          cache: 'no-store'
+        }, 6000).catch(() => null);
 
         if (!res) {
-          const googleTest = await fetch('https://www.google.com/favicon.ico', {
+          const googleTest = await fetchWithTimeout('https://www.google.com/favicon.ico', {
             mode: 'no-cors',
-            cache: 'no-store',
-            signal: AbortSignal.timeout(3000)
-          }).catch(() => null);
+            cache: 'no-store'
+          }, 4000).catch(() => null);
 
           if (!googleTest && !navigator.onLine) {
             setIsOnline(false);

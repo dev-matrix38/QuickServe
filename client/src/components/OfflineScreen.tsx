@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { WifiOff, RefreshCw } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
-import { API_BASE } from '../api';
+import { API_BASE, fetchWithTimeout } from '../api';
 
 interface OfflineScreenProps {
   onRetry?: () => Promise<any> | void;
@@ -16,20 +16,18 @@ export const OfflineScreen: React.FC<OfflineScreenProps> = ({ onRetry }) => {
     setRetryFailed(false);
     try {
       const base = API_BASE.replace(/\/api\/?$/, '');
-      const res = await fetch(`${base}/api/ping`, {
+      const res = await fetchWithTimeout(`${base}/api/app-version`, {
         method: 'GET',
-        cache: 'no-store',
-        signal: AbortSignal.timeout(3500)
-      }).catch(() => null);
+        cache: 'no-store'
+      }, 6000).catch(() => null);
 
       if (res && res.ok) {
         if (onRetry) await onRetry();
       } else {
-        const googleTest = await fetch('https://www.google.com/favicon.ico', {
+        const googleTest = await fetchWithTimeout('https://www.google.com/favicon.ico', {
           mode: 'no-cors',
-          cache: 'no-store',
-          signal: AbortSignal.timeout(3000)
-        }).catch(() => null);
+          cache: 'no-store'
+        }, 4000).catch(() => null);
 
         if (googleTest) {
           if (onRetry) await onRetry();
