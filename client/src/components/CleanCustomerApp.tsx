@@ -13,6 +13,7 @@ import {
   Wind,
   Utensils,
   Truck,
+  Home,
   User,
   ChevronRight,
   ChevronDown,
@@ -23,7 +24,6 @@ import {
   LayoutGrid,
   Star,
   Gift,
-  Percent,
   Navigation,
   Heart,
   ShieldCheck
@@ -476,7 +476,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
       {/* VIEW 1: SWISH-STYLE HOT PINK HOME VIEW                            */}
       {/* ================================================================= */}
       {activeTab === 'home' && (
-        <div className="flex-1 pb-32 animate-in fade-in duration-200">
+        <div className="flex-1 pb-24 sm:pb-10 animate-in fade-in duration-200">
           {/* CLEAN AIRY SKY & CLOUDS TOP HEADER (Matches Clean Sky Preview + Pink Promo Card) */}
           <header className="relative bg-white text-slate-900 overflow-hidden">
             {/* Realistic Bright Sky & Clouds Backdrop Fading Into Pure White */}
@@ -510,7 +510,21 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                 </button>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  {/* Desktop Partner Pill */}
+                  {/* Desktop Orders & Partner Pills */}
+                  <button
+                    type="button"
+                    onClick={() => navigateCustomer({ activeTab: 'orders' })}
+                    className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/85 hover:bg-white border border-slate-200/80 text-slate-800 text-xs font-bold backdrop-blur-xs cursor-pointer transition-colors shadow-2xs"
+                  >
+                    <Package className="w-3.5 h-3.5 text-[#E11D48]" />
+                    <span>Orders</span>
+                    {activeOrdersCount > 0 && (
+                      <span className="px-1.5 py-0.2 rounded-full bg-[#E11D48] text-white text-[10px] font-black">
+                        {activeOrdersCount}
+                      </span>
+                    )}
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => onSwitchToPartnerPortal(false)}
@@ -888,53 +902,6 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
               </>
             )}
           </main>
-
-          {/* FLOATING CENTER PINK-TINTED MENU PILL (Matches Swish "Menu" Floating Pill) */}
-          <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-40">
-            <button
-              type="button"
-              onClick={() => setIsMenuSheetOpen(true)}
-              className="px-5 py-2.5 rounded-full bg-[#FFF1F5] hover:bg-[#FFE4EC] border border-pink-200 text-[#9D174D] font-extrabold text-sm shadow-lg shadow-pink-500/15 flex items-center gap-2 active:scale-95 transition-all cursor-pointer"
-            >
-              <LayoutGrid className="w-4 h-4 text-[#E11D48]" />
-              <span>Services</span>
-            </button>
-          </div>
-
-          {/* BOTTOM STICKY OFFER & ORDERS STRIP (Matches Swish Image 4 Bottom Strip) */}
-          <div className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-100 px-4 pt-2.5 pb-[max(env(safe-area-inset-bottom,0px),10px)] flex items-center justify-between gap-2 shadow-[0_-4px_18px_rgba(0,0,0,0.05)]">
-            <button
-              type="button"
-              onClick={() => handleCopyCoupon('QUICK100')}
-              className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
-            >
-              <span className="w-7 h-7 rounded-full bg-[#E11D48] text-white flex items-center justify-center shrink-0">
-                <Percent className="w-3.5 h-3.5 stroke-[2.5]" />
-              </span>
-              <div className="min-w-0 leading-tight">
-                <p className="text-xs font-black text-[#E11D48] truncate">
-                  50% upto ₹100 off
-                </p>
-                <p className="text-[10px] font-bold text-slate-500 truncate uppercase">
-                  USE QUICK100 | ABOVE ₹149
-                </p>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigateCustomer({ activeTab: 'orders' })}
-              className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 active:scale-95 transition-all cursor-pointer"
-            >
-              <Package className="w-3.5 h-3.5 text-pink-300" />
-              <span>Orders</span>
-              {activeOrdersCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full bg-[#E11D48] text-white text-[10px] font-black">
-                  {activeOrdersCount}
-                </span>
-              )}
-            </button>
-          </div>
         </div>
       )}
 
@@ -942,7 +909,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
       {/* VIEW 2: MY ORDERS VIEW                                            */}
       {/* ================================================================= */}
       {activeTab === 'orders' && (
-        <div className="animate-in fade-in slide-in-from-bottom-4 duration-200">
+        <div className="pb-20 sm:pb-6 animate-in fade-in slide-in-from-bottom-4 duration-200">
           <CleanOrdersView
             bookings={bookings}
             customerPhone={currentUser.phone}
@@ -956,7 +923,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
       {/* VIEW 3: ACCOUNT VIEW (SWISH IMAGE 3 PINK EDITION)                 */}
       {/* ================================================================= */}
       {activeTab === 'profile' && (
-        <div className="animate-in fade-in slide-in-from-bottom-4 duration-200">
+        <div className="pb-20 sm:pb-6 animate-in fade-in slide-in-from-bottom-4 duration-200">
           <CleanProfileView
             currentUser={currentUser}
             activeCityZone={activeCityZone}
@@ -970,6 +937,82 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
           />
         </div>
       )}
+
+      {/* RESTORED FIXED 5-TAB BOTTOM NAVIGATION BAR (Mobile Viewport Locked) */}
+      <nav className="fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-slate-200/90 z-40 px-2 h-[58px] flex items-center justify-around sm:hidden shadow-[0_-4px_20px_rgba(0,0,0,0.06)]">
+        {/* Tab 1: Home */}
+        <button
+          type="button"
+          onClick={() => resetToRootHome()}
+          className={`flex-1 flex flex-col items-center justify-center h-full py-1 rounded-xl transition-all active:scale-90 cursor-pointer ${
+            activeTab === 'home' && selectedCategoryKey === 'all' && !isMenuSheetOpen
+              ? 'text-[#E11D48] font-extrabold bg-pink-50/80'
+              : 'text-slate-500 hover:text-[#E11D48] font-medium'
+          }`}
+        >
+          <Home className={`w-5 h-5 ${activeTab === 'home' && selectedCategoryKey === 'all' ? 'stroke-[2.5]' : ''}`} />
+          <span className="text-[10px] mt-0.5 leading-none">Home</span>
+        </button>
+
+        {/* Tab 2: Categories */}
+        <button
+          type="button"
+          onClick={() => setIsMenuSheetOpen(true)}
+          className={`flex-1 flex flex-col items-center justify-center h-full py-1 rounded-xl transition-all active:scale-90 cursor-pointer ${
+            (activeTab === 'home' && selectedCategoryKey !== 'all') || isMenuSheetOpen
+              ? 'text-[#E11D48] font-extrabold bg-pink-50/80'
+              : 'text-slate-500 hover:text-[#E11D48] font-medium'
+          }`}
+        >
+          <LayoutGrid className="w-5 h-5" />
+          <span className="text-[10px] mt-0.5 leading-none">Categories</span>
+        </button>
+
+        {/* Tab 3: Partner */}
+        <button
+          type="button"
+          onClick={() => onSwitchToPartnerPortal(false)}
+          className="flex-1 flex flex-col items-center justify-center h-full py-1 rounded-xl text-slate-500 hover:text-[#E11D48] font-medium transition-all active:scale-90 cursor-pointer"
+        >
+          <Briefcase className="w-5 h-5" />
+          <span className="text-[10px] mt-0.5 leading-none">Partner</span>
+        </button>
+
+        {/* Tab 4: My Orders */}
+        <button
+          type="button"
+          onClick={() => navigateCustomer({ activeTab: 'orders' })}
+          className={`flex-1 flex flex-col items-center justify-center h-full py-1 rounded-xl relative transition-all active:scale-90 cursor-pointer ${
+            activeTab === 'orders'
+              ? 'text-[#E11D48] font-extrabold bg-pink-50/80'
+              : 'text-slate-500 hover:text-[#E11D48] font-medium'
+          }`}
+        >
+          <div className="relative">
+            <Package className={`w-5 h-5 ${activeTab === 'orders' ? 'stroke-[2.5]' : ''}`} />
+            {activeOrdersCount > 0 && (
+              <span className="absolute -top-1.5 -right-2 w-4 h-4 rounded-full bg-[#E11D48] text-white text-[9px] font-bold flex items-center justify-center shadow-xs">
+                {activeOrdersCount}
+              </span>
+            )}
+          </div>
+          <span className="text-[10px] mt-0.5 leading-none">My Orders</span>
+        </button>
+
+        {/* Tab 5: Profile */}
+        <button
+          type="button"
+          onClick={() => navigateCustomer({ activeTab: 'profile' })}
+          className={`flex-1 flex flex-col items-center justify-center h-full py-1 rounded-xl transition-all active:scale-90 cursor-pointer ${
+            activeTab === 'profile'
+              ? 'text-[#E11D48] font-extrabold bg-pink-50/80'
+              : 'text-slate-500 hover:text-[#E11D48] font-medium'
+          }`}
+        >
+          <User className={`w-5 h-5 ${activeTab === 'profile' ? 'stroke-[2.5]' : ''}`} />
+          <span className="text-[10px] mt-0.5 leading-none">Profile</span>
+        </button>
+      </nav>
 
       {/* ================================================================= */}
       {/* SERVICES MENU BOTTOM SHEET (Opened by Floating Services Pill)     */}
