@@ -248,31 +248,49 @@ export async function fetchBookings(params?: { customer_phone?: string; pro_id?:
 }
 
 export async function createBooking(data: Partial<Booking>): Promise<{ success: boolean; booking: Booking }> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  let lastErr: any = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetchWithTimeout(
+        `${API_BASE}/bookings`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        },
+        35000
+      );
 
-  try {
-    const res = await fetch(`${API_BASE}/bookings`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-      signal: controller.signal
-    });
-    clearTimeout(timeoutId);
-
-    if (res.ok) {
-      return await res.json();
-    } else {
+      if (res.ok) {
+        return await res.json();
+      }
       const errJson = await res.json().catch(() => ({}));
-      throw new Error(errJson.error || errJson.message || 'Server rejected booking');
+      throw new Error(errJson.error || errJson.message || 'Booking could not be placed. Please try again.');
+    } catch (err: any) {
+      lastErr = err;
+      const isNetworkOrTimeout =
+        err?.name === 'AbortError' ||
+        err?.message?.includes('Failed to fetch') ||
+        err?.message?.includes('NetworkError') ||
+        !navigator.onLine;
+      if (!isNetworkOrTimeout) {
+        throw err;
+      }
+      if (attempt === 0 && navigator.onLine) {
+        await new Promise((r) => setTimeout(r, 1200));
+        continue;
+      }
     }
-  } catch (err: any) {
-    clearTimeout(timeoutId);
-    if (err.name === 'AbortError' || err.message?.includes('Failed to fetch') || err.message?.includes('NetworkError') || !navigator.onLine) {
-      throw new Error('Internet connection required. QuickServe works only online in real-time. Please turn on Wi-Fi or Mobile Data.');
-    }
-    throw err;
   }
+
+  if (!navigator.onLine) {
+    throw new Error('No internet connection. Please check your Wi-Fi or Mobile Data.');
+  }
+  throw new Error(
+    lastErr?.name === 'AbortError'
+      ? 'Server is waking up. Please tap Confirm Booking again.'
+      : 'Unable to connect right now. Please try again in a moment.'
+  );
 }
 
 export async function updateBookingStatus(id: string, status: string, reason?: string): Promise<{ success: boolean; booking: Booking }> {

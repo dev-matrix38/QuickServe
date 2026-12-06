@@ -8,7 +8,8 @@ import {
   togglePartnerAvailability,
   getPartnerAuthHeaders,
   setPartnerToken,
-  clearPartnerToken
+  clearPartnerToken,
+  fetchWithTimeout
 } from '../api';
 import {
   Briefcase,
@@ -387,24 +388,28 @@ export const PartnerMobileApp: React.FC<PartnerMobileAppProps> = ({
 
     setIsSubmittingReg(true);
     try {
-      const res = await fetch(apiUrl('/professionals/register'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: fullName.trim(),
-          phone: `+91 ${cleanPhone}`,
-          service_id: serviceId,
-          experience_years: Number(experienceYears) || 2,
-          locality: locality.trim() || 'Greater Noida / Begusarai',
-          aadhaar_number: cleanAadhaar,
-          aadhaar_front_doc: aadhaarFrontDoc,
-          aadhaar_back_doc: aadhaarBackDoc || aadhaarFrontDoc,
-          aadhaar_doc: aadhaarFrontDoc,
-          selfie_doc: selfieDoc,
-          emergency_contact: '+91 95701 51834',
-          non_medical_declaration: declarationAgreed
-        })
-      });
+      const res = await fetchWithTimeout(
+        apiUrl('/professionals/register'),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: fullName.trim(),
+            phone: `+91 ${cleanPhone}`,
+            service_id: serviceId,
+            experience_years: Number(experienceYears) || 2,
+            locality: locality.trim() || 'Greater Noida / Begusarai',
+            aadhaar_number: cleanAadhaar,
+            aadhaar_front_doc: aadhaarFrontDoc,
+            aadhaar_back_doc: aadhaarBackDoc || aadhaarFrontDoc,
+            aadhaar_doc: aadhaarFrontDoc,
+            selfie_doc: selfieDoc,
+            emergency_contact: '+91 95701 51834',
+            non_medical_declaration: declarationAgreed
+          })
+        },
+        45000
+      );
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.professional) {
