@@ -205,6 +205,7 @@ export interface Booking {
   service_title: string;
   service_name?: string;
   sub_service_selected: string;
+  worker_count?: number;
   status: BookingStatus;
   booking_type: 'instant' | 'scheduled';
   booking_mode?: 'instant' | 'scheduled' | 'recurring';

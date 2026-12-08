@@ -26,7 +26,11 @@ import {
   Gift,
   Navigation,
   Heart,
-  ShieldCheck
+  ShieldCheck,
+  Hammer,
+  Paintbrush,
+  HardHat,
+  Users
 } from 'lucide-react';
 import { playDoorbellChime } from '../utils/sound';
 import { LiveTrackingModal } from './LiveTrackingModal';
@@ -58,8 +62,8 @@ interface CoreCategoryConfig {
 const CORE_CATEGORIES: CoreCategoryConfig[] = [
   {
     id: 'electrician',
-    name: 'Electrician',
-    name_hi: 'इलेक्ट्रीशियन',
+    name: 'Electrician & Inverter',
+    name_hi: 'इलेक्ट्रीशियन व इन्वर्टर',
     shortName: 'Electrician',
     shortName_hi: 'बिजली मिस्त्री',
     matchCatIds: ['cat-electrician', 'electrician'],
@@ -68,27 +72,57 @@ const CORE_CATEGORIES: CoreCategoryConfig[] = [
   },
   {
     id: 'plumber',
-    name: 'Plumber',
-    name_hi: 'प्लंबर',
+    name: 'Plumber, Motor & Tanki',
+    name_hi: 'प्लंबर, मोटर व टंकी',
     shortName: 'Plumber',
-    shortName_hi: 'प्लंबर',
+    shortName_hi: 'प्लंबर/मोटर',
     matchCatIds: ['cat-plumber', 'plumber'],
     icon: Wrench,
     thumb: 'https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?w=300&auto=format&fit=crop&q=80'
   },
   {
+    id: 'labour',
+    name: 'Labour Chowk & Thekedar',
+    name_hi: 'लेबर चौक व ठेकेदार',
+    shortName: 'Labour Chowk',
+    shortName_hi: 'मज़दूर/मिस्त्री',
+    matchCatIds: ['cat-labour', 'labour'],
+    icon: HardHat,
+    thumb: 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=300&auto=format&fit=crop&q=80'
+  },
+  {
+    id: 'carpenter',
+    name: 'Carpenter (Badhai)',
+    name_hi: 'बढ़ई / फर्नीचर',
+    shortName: 'Carpenter',
+    shortName_hi: 'बढ़ई',
+    matchCatIds: ['cat-carpenter', 'carpenter'],
+    icon: Hammer,
+    thumb: 'https://images.unsplash.com/photo-1589939705384-5185137a7f0f?w=300&auto=format&fit=crop&q=80'
+  },
+  {
+    id: 'painter',
+    name: 'House Painter & Putty',
+    name_hi: 'पेंटर व पुट्टी',
+    shortName: 'Painter',
+    shortName_hi: 'पेंटर',
+    matchCatIds: ['cat-painter', 'painter'],
+    icon: Paintbrush,
+    thumb: 'https://images.unsplash.com/photo-1562259949-e8e7689d7828?w=300&auto=format&fit=crop&q=80'
+  },
+  {
     id: 'ac_appliances',
     name: 'AC, Fridge & RO',
     name_hi: 'AC, फ्रिज व RO',
-    shortName: 'AC & Fridge',
-    shortName_hi: 'AC व फ्रिज',
-    matchCatIds: ['cat-ac-repair', 'cat-appliance', 'ac-repair'],
+    shortName: 'AC & RO',
+    shortName_hi: 'AC व RO',
+    matchCatIds: ['cat-ac-repair', 'cat-ro', 'cat-appliance', 'ac-repair'],
     icon: Wind,
     thumb: 'https://images.unsplash.com/photo-1621905252507-b35492cc74b4?w=300&auto=format&fit=crop&q=80'
   },
   {
     id: 'cleaning',
-    name: 'Cleaning & Help',
+    name: 'Cleaning & Helper',
     name_hi: 'सफाई सेवा',
     shortName: 'Cleaning',
     shortName_hi: 'सफाई',
@@ -352,17 +386,29 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
     return list;
   }, [searchQuery, selectedCategoryKey, quickFilter, sortBy]);
 
-  // Curated Swish Horizontal Rows for Home Feed
+  // Curated Horizontal Rows for Begusarai & Tier-2/3 Demand
   const topPicks = useMemo(() => {
     const base = quickFilter === '15m'
       ? professionalHomeServices.filter((s) => s.duration_mins <= 60)
       : professionalHomeServices;
-    return base.filter((s) => s.isPopular).slice(0, 6);
+    return base.filter((s) => s.isPopular).slice(0, 8);
   }, [quickFilter]);
+
+  const labourRow = useMemo(() => {
+    return professionalHomeServices.filter(
+      (s) => s.categoryId === 'cat-labour' || s.categoryId === 'cat-painter' || s.id === 's-moving-helpers'
+    );
+  }, []);
 
   const repairsRow = useMemo(() => {
     return professionalHomeServices.filter(
-      (s) => s.categoryId === 'cat-plumber' || s.categoryId === 'cat-electrician' || s.categoryId === 'cat-ac-repair'
+      (s) => s.categoryId === 'cat-electrician' || s.categoryId === 'cat-plumber'
+    );
+  }, []);
+
+  const woodAndApplianceRow = useMemo(() => {
+    return professionalHomeServices.filter(
+      (s) => s.categoryId === 'cat-carpenter' || s.categoryId === 'cat-ac-repair' || s.categoryId === 'cat-ro'
     );
   }, []);
 
@@ -409,11 +455,29 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
     } catch {}
   };
 
-  // Reusable Compact Service Card (Clean photo without food-style veg/non-veg dots)
+  const getFallbackThumb = (catId: string) => {
+    if (catId === 'cat-electrician') return '/images/fan_electrician_3d.jpg';
+    if (catId === 'cat-plumber' || catId === 'cat-ro') return '/images/plumbing_tap_3d.jpg';
+    if (catId === 'cat-ac-repair') return '/images/washing_machine_3d.jpg';
+    if (catId === 'cat-maid') return '/images/bathroom_clean_3d.jpg';
+    return '/images/plumbing_tap_3d.jpg';
+  };
+
+  // Creamy Tactile Service Card (Zero generic template dots, smooth shadow depth & fallback image)
   const renderSwishCard = (service: HomeServiceCard, compactHorizontal = true) => {
     const isWishlisted = wishlist.includes(service.id);
     const displayTitle = isHi && service.title_hi ? service.title_hi : service.title;
-    const demandLabel = service.isPopular
+    const durationText =
+      service.duration_mins >= 480
+        ? isHi
+          ? 'पूरा दिन (8 घंटे)'
+          : 'Full Day (8 hrs)'
+        : `${service.duration_mins} ${isHi ? 'मिनट' : 'Mins'}`;
+    const demandLabel = service.allowQuantity
+      ? isHi
+        ? '1–15 तक चुनें'
+        : 'Pick 1–15 Qty'
+      : service.isPopular
       ? isHi
         ? 'ज़्यादा मांग'
         : 'Most Booked'
@@ -426,73 +490,89 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
         key={service.id}
         onClick={() => handleOpenBooking(service)}
         className={`${
-          compactHorizontal ? 'w-[128px] sm:w-[172px] shrink-0 snap-start' : 'w-full'
-        } cursor-pointer group select-none`}
+          compactHorizontal ? 'w-[144px] sm:w-[184px] shrink-0 snap-start' : 'w-full'
+        } creamy-card p-2 rounded-[22px] cursor-pointer group select-none flex flex-col justify-between`}
       >
-        {/* Square Rounded Service Photo Container */}
-        <div className="relative aspect-square w-full rounded-2xl overflow-hidden bg-slate-100 border border-slate-100 shadow-2xs">
-          <img
-            src={service.image}
-            alt={displayTitle}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-            loading="lazy"
-          />
+        <div>
+          {/* Square Rounded Service Photo Container */}
+          <div className="relative aspect-square w-full rounded-[16px] overflow-hidden bg-[#F5EEF0]">
+            <img
+              src={service.image}
+              alt={displayTitle}
+              onError={(e) => {
+                const img = e.currentTarget;
+                if (!img.dataset.fallbackApplied) {
+                  img.dataset.fallbackApplied = '1';
+                  img.src = getFallbackThumb(service.categoryId);
+                }
+              }}
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+              loading="lazy"
+            />
 
-          {/* Top-left Popular Badge */}
-          {service.isPopular && (
-            <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-white/95 backdrop-blur-xs shadow-2xs flex items-center gap-0.5">
-              <Star className="w-2.5 h-2.5 text-[#E11D48] fill-[#E11D48]" />
-              <span className="text-[9px] font-bold text-[#E11D48] leading-none">
-                {isHi ? 'पसंदीदा' : 'Top Pick'}
+            {/* Top-left Popular Badge */}
+            {service.isPopular && (
+              <div className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-white/95 backdrop-blur-xs shadow-xs flex items-center gap-0.5">
+                <Star className="w-2.5 h-2.5 text-[#E11D48] fill-[#E11D48]" />
+                <span className="text-[9px] font-extrabold text-[#E11D48] leading-none">
+                  {isHi ? 'पसंदीदा' : 'Popular'}
+                </span>
+              </div>
+            )}
+
+            {/* Top-right Subtle Heart */}
+            <button
+              type="button"
+              onClick={(e) => toggleWishlist(service.id, e)}
+              className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-white/90 flex items-center justify-center shadow-xs active:scale-90 transition-transform cursor-pointer"
+              title="Save"
+            >
+              <Heart className={`w-3 h-3 ${isWishlisted ? 'fill-[#E11D48] text-[#E11D48]' : 'text-slate-500'}`} />
+            </button>
+          </div>
+
+          {/* Clean Metadata Below Photo */}
+          <div className="mt-2 px-0.5 space-y-0.5">
+            <h4 className="text-[12.5px] font-extrabold text-slate-900 leading-snug line-clamp-2 min-h-[2.1rem] tracking-[-0.01em] group-hover:text-[#E11D48] transition-colors">
+              {displayTitle}
+            </h4>
+            <p className="text-[10.5px] font-semibold text-slate-500 leading-tight">
+              {durationText}
+            </p>
+            <p className="text-[10px] font-bold text-[#DB2777] leading-tight">
+              {demandLabel}
+            </p>
+          </div>
+        </div>
+
+        {/* Creamy Bottom Price + Book Action Row */}
+        <div className="mt-2 px-0.5 flex items-center justify-between gap-1.5">
+          <div className="leading-none">
+            <span className="text-[14px] font-black text-slate-900">₹{service.startingPrice}</span>
+            {service.allowQuantity && (
+              <span className="text-[9px] font-bold text-slate-400 block mt-0.5">
+                /{isHi ? service.unitLabel_hi || 'व्यक्ति' : service.unitLabel || 'unit'}
               </span>
-            </div>
-          )}
-
-          {/* Top-right Subtle Heart */}
-          <button
-            type="button"
-            onClick={(e) => toggleWishlist(service.id, e)}
-            className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-white/85 flex items-center justify-center shadow-2xs active:scale-90 transition-transform cursor-pointer"
-            title="Save"
-          >
-            <Heart className={`w-3 h-3 ${isWishlisted ? 'fill-[#E11D48] text-[#E11D48]' : 'text-slate-500'}`} />
-          </button>
-
-          {/* Bottom-right Overlapping Crisp White/Pink "Book v" Capsule */}
+            )}
+          </div>
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               handleOpenBooking(service);
             }}
-            className="absolute bottom-1.5 right-1.5 px-2.5 py-1 bg-white hover:bg-pink-50 active:scale-95 text-[#E11D48] font-extrabold text-[11px] rounded-xl border border-pink-200 shadow-sm flex items-center gap-0.5 cursor-pointer transition-all"
+            className="px-2.5 py-1.5 bg-[#FFF1F4] hover:bg-[#FFE4EC] active:scale-90 text-[#E11D48] font-extrabold text-[11px] rounded-xl border border-pink-200/70 flex items-center gap-0.5 cursor-pointer transition-all shrink-0"
           >
             <span>{isHi ? 'बुक' : 'Book'}</span>
-            <ChevronDown className="w-3 h-3 stroke-[2.5]" />
+            <ChevronRight className="w-3 h-3 stroke-[2.5]" />
           </button>
-        </div>
-
-        {/* Clean Metadata Below Photo */}
-        <div className="mt-1.5 px-0.5 space-y-0.5">
-          <h4 className="text-[13px] font-bold text-slate-900 leading-tight line-clamp-1 group-hover:text-[#E11D48] transition-colors">
-            {displayTitle}
-          </h4>
-          <p className="text-[11px] font-medium text-slate-500 leading-tight">
-            {service.duration_mins} {isHi ? 'मिनट' : 'Mins'}
-          </p>
-          <p className="text-[10.5px] font-bold text-[#DB2777] leading-tight">
-            {demandLabel}
-          </p>
-          <p className="text-[14px] font-black text-slate-900 pt-0.5">
-            ₹{service.startingPrice}
-          </p>
         </div>
       </div>
     );
   };
 
   return (
-    <div className="min-h-screen bg-white text-slate-900 flex flex-col selection:bg-pink-100 selection:text-pink-900">
+    <div className="min-h-screen bg-[#FAF7F8] text-slate-900 flex flex-col selection:bg-pink-100 selection:text-pink-900">
       {/* Toast Notification Banner */}
       {successToast && (
         <div className="fixed top-14 left-1/2 -translate-x-1/2 z-[120] w-[90%] max-w-sm bg-slate-900 text-white px-4 py-2.5 rounded-2xl shadow-xl flex items-center justify-center text-xs font-bold text-center animate-in slide-in-from-top-2 duration-200">
@@ -505,8 +585,8 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
       {/* ================================================================= */}
       {activeTab === 'home' && (
         <div className="flex-1 pb-24 sm:pb-10 animate-in fade-in duration-200">
-          {/* CLEAN AIRY SKY & CLOUDS TOP HEADER (Matches Clean Sky Preview + Pink Promo Card) */}
-          <header className="relative bg-white text-slate-900 overflow-hidden">
+          {/* CLEAN AIRY SKY & CLOUDS TOP HEADER (Fades smoothly into creamy feed) */}
+          <header className="relative bg-[#FAF7F8] text-slate-900 overflow-hidden">
             {/* Realistic Bright Sky & Clouds Backdrop Fading Into Pure White */}
             <div className="absolute inset-x-0 top-0 h-44 sm:h-48 pointer-events-none select-none overflow-hidden">
               <img
@@ -514,7 +594,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                 alt=""
                 className="w-full h-full object-cover object-top"
               />
-              <div className="absolute inset-0 bg-gradient-to-b from-white/10 via-white/35 to-white" />
+              <div className="absolute inset-0 bg-gradient-to-b from-white/10 via-white/45 to-[#FAF7F8]" />
             </div>
 
             <div className="max-w-5xl mx-auto px-4 pt-4 pb-2 space-y-3 relative z-10">
@@ -789,23 +869,47 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                 )}
               </div>
             ) : (
-              /* DEFAULT BEGUSARAI-READY HOME FEED (Repairs & Local Trades First) */
+              /* DEFAULT BEGUSARAI-READY HOME FEED (Creamy Cards + Labour Chowk + Repairs) */
               <>
-                {/* SECTION 1: Most Booked Repairs (Electrician, Plumber & AC first) */}
+                {/* SILKY HORIZONTAL QUICK-TRADE SQUIRCLE RAIL */}
+                <section className="-mt-1">
+                  <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
+                    {CORE_CATEGORIES.slice(0, 7).map((cat) => {
+                      const Icon = cat.icon;
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => navigateCustomer({ selectedCategoryKey: cat.id })}
+                          className="shrink-0 flex flex-col items-center gap-1.5 w-[70px] cursor-pointer active:scale-95 transition-transform"
+                        >
+                          <div className="w-14 h-14 rounded-[18px] bg-white shadow-[0_3px_12px_-3px_rgba(15,23,42,0.08)] border border-pink-100/80 flex items-center justify-center text-[#E11D48]">
+                            <Icon className="w-5 h-5 stroke-[2.2]" />
+                          </div>
+                          <span className="text-[10.5px] font-bold text-slate-800 text-center leading-tight line-clamp-1">
+                            {isHi ? cat.shortName_hi : cat.shortName}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* SECTION 1: Most Booked Repairs (Electrician, Plumber, Motor & Carpenter) */}
                 <section className="space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
                       <img
                         src={CORE_CATEGORIES[0].thumb}
                         alt="Top Repairs"
-                        className="w-9 h-9 rounded-xl object-cover border border-pink-100 shrink-0"
+                        className="w-9 h-9 rounded-xl object-cover border border-pink-100 shrink-0 shadow-2xs"
                       />
                       <div>
-                        <h2 className="text-[15px] font-black text-slate-900 leading-tight font-heading">
+                        <h2 className="text-[15.5px] font-black tracking-[-0.015em] text-slate-900 leading-tight font-heading">
                           {isHi ? 'सबसे ज़्यादा बुक सेवाएं' : 'Fast Home Repairs'}
                         </h2>
                         <p className="text-[11px] font-medium text-slate-500 leading-tight">
-                          {isHi ? 'बिजली, नल और AC के भरोसेमंद मिस्त्री' : 'Plumber, Electrician & AC experts'}
+                          {isHi ? 'बिजली, नल, मोटर, बढ़ई और RO मिस्त्री' : 'Electrician, Plumber, Motor & Carpenter'}
                         </p>
                       </div>
                     </div>
@@ -820,8 +924,108 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                     </button>
                   </div>
 
-                  <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x pb-1">
+                  <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x pb-1.5">
                     {topPicks.map((service) => renderSwishCard(service, true))}
+                  </div>
+                </section>
+
+                {/* LABOUR CHOWK & THEKEDAR WORKFORCE SECTION (Book 1 to 15+ Workers/Crew) */}
+                <section className="space-y-3 bg-gradient-to-br from-white via-[#FFF7F9] to-[#FFF1F5] p-3.5 rounded-[26px] border border-pink-100/90 shadow-[0_4px_20px_-6px_rgba(225,29,72,0.12)]">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-9 h-9 rounded-2xl bg-[#E11D48] text-white flex items-center justify-center shrink-0 shadow-sm">
+                        <Users className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <h2 className="text-[15px] font-black tracking-[-0.015em] text-slate-900 leading-tight font-heading truncate">
+                          {isHi ? 'लेबर चौक व ठेकेदार डेस्क' : 'Labour Chowk & Thekedar Desk'}
+                        </h2>
+                        <p className="text-[11px] font-semibold text-[#BE123C] leading-tight">
+                          {isHi ? '1 से 15 मज़दूर, राज मिस्त्री व पेंटर एक साथ' : 'Hire 1–15 Verified Helpers, Mistri & Painters'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => navigateCustomer({ selectedCategoryKey: 'labour' })}
+                      className="text-xs font-bold text-[#E11D48] flex items-center gap-0.5 shrink-0 cursor-pointer"
+                    >
+                      <span>{isHi ? 'सभी' : 'All'}</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x pb-1">
+                    {labourRow.map((service) => renderSwishCard(service, true))}
+                  </div>
+                </section>
+
+                {/* SECTION 2: Electrician, Water Motor, Tanki & Plumber */}
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                      <img
+                        src={CORE_CATEGORIES[1].thumb}
+                        alt="Repairs"
+                        className="w-9 h-9 rounded-xl object-cover border border-pink-100 shrink-0 shadow-2xs"
+                      />
+                      <div>
+                        <h2 className="text-[15.5px] font-black tracking-[-0.015em] text-slate-900 leading-tight font-heading">
+                          {isHi ? 'बिजली, नल, मोटर व टंकी सफाई' : 'Electrician, Motor & Tanki'}
+                        </h2>
+                        <p className="text-[11px] font-medium text-slate-500 leading-tight">
+                          {isHi ? 'इन्वर्टर, सीसीटीवी, टुल्लू पंप व टंकी धुलाई' : 'Inverter, CCTV, Submersible & Water Tank'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => navigateCustomer({ selectedCategoryKey: 'plumber' })}
+                      className="text-xs font-bold text-[#E11D48] hover:text-[#BE123C] flex items-center gap-0.5 cursor-pointer"
+                    >
+                      <span>{isHi ? 'सभी देखें' : 'View all'}</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x pb-1.5">
+                    {repairsRow.map((service) => renderSwishCard(service, true))}
+                  </div>
+                </section>
+
+                {/* SECTION 3: Carpenter, AC, Fridge & RO Care */}
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                      <img
+                        src={CORE_CATEGORIES[3].thumb}
+                        alt="Carpenter and Appliances"
+                        className="w-9 h-9 rounded-xl object-cover border border-pink-100 shrink-0 shadow-2xs"
+                      />
+                      <div>
+                        <h2 className="text-[15.5px] font-black tracking-[-0.015em] text-slate-900 leading-tight font-heading">
+                          {isHi ? 'बढ़ई, AC, फ्रिज व RO सर्विस' : 'Carpenter, AC, Fridge & RO'}
+                        </h2>
+                        <p className="text-[11px] font-medium text-slate-500 leading-tight">
+                          {isHi ? 'दरवाज़ा, फर्नीचर, AC जेट व RO फिल्टर' : 'Doors, Furniture, AC Jet & RO TDS Check'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => navigateCustomer({ selectedCategoryKey: 'carpenter' })}
+                      className="text-xs font-bold text-[#E11D48] hover:text-[#BE123C] flex items-center gap-0.5 cursor-pointer"
+                    >
+                      <span>{isHi ? 'सभी देखें' : 'View all'}</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x pb-1.5">
+                    {woodAndApplianceRow.map((service) => renderSwishCard(service, true))}
                   </div>
                 </section>
 
@@ -829,7 +1033,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                 <button
                   type="button"
                   onClick={handleShareInvite}
-                  className="w-full rounded-2xl bg-gradient-to-r from-[#FFF1F5] via-[#FFE4EC] to-[#FCE7F3] border border-pink-100 px-4 py-3 flex items-center justify-between gap-3 text-left relative overflow-hidden active:scale-[0.99] transition-all cursor-pointer"
+                  className="w-full rounded-[22px] bg-gradient-to-r from-[#FFF1F5] via-[#FFE4EC] to-[#FCE7F3] border border-pink-200/70 px-4 py-3.5 flex items-center justify-between gap-3 text-left relative overflow-hidden active:scale-[0.98] transition-all cursor-pointer shadow-[0_3px_14px_-4px_rgba(225,29,72,0.12)]"
                 >
                   <div className="flex items-center gap-3 min-w-0 z-10">
                     <div className="w-10 h-10 rounded-xl bg-white border border-pink-100 flex items-center justify-center shrink-0 text-[#E11D48] shadow-2xs">
@@ -855,51 +1059,17 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                   </span>
                 </button>
 
-                {/* SECTION 2: Plumber, Electrician & AC/Appliances */}
+                {/* SECTION 4: Cleaning & Kitchen Help */}
                 <section className="space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
                       <img
-                        src={CORE_CATEGORIES[1].thumb}
-                        alt="Repairs"
-                        className="w-9 h-9 rounded-xl object-cover border border-pink-100 shrink-0"
-                      />
-                      <div>
-                        <h2 className="text-[15px] font-black text-slate-900 leading-tight font-heading">
-                          {isHi ? 'नल, बिजली और अप्लायंस' : 'Repairs & Installations'}
-                        </h2>
-                        <p className="text-[11px] font-medium text-slate-500 leading-tight">
-                          {isHi ? '30 दिन की वारंटी और फिक्स रेट कार्ड' : '30-Day Rework Warranty • Fixed Rates'}
-                        </p>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => navigateCustomer({ selectedCategoryKey: 'plumber' })}
-                      className="text-xs font-bold text-[#E11D48] hover:text-[#BE123C] flex items-center gap-0.5 cursor-pointer"
-                    >
-                      <span>{isHi ? 'सभी देखें' : 'View all'}</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x pb-1">
-                    {repairsRow.map((service) => renderSwishCard(service, true))}
-                  </div>
-                </section>
-
-                {/* SECTION 3: Cleaning & Kitchen Help */}
-                <section className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <img
-                        src={CORE_CATEGORIES[3].thumb}
+                        src={CORE_CATEGORIES[6].thumb}
                         alt="Cleaning and Cook"
-                        className="w-9 h-9 rounded-xl object-cover border border-pink-100 shrink-0"
+                        className="w-9 h-9 rounded-xl object-cover border border-pink-100 shrink-0 shadow-2xs"
                       />
                       <div>
-                        <h2 className="text-[15px] font-black text-slate-900 leading-tight font-heading">
+                        <h2 className="text-[15.5px] font-black tracking-[-0.015em] text-slate-900 leading-tight font-heading">
                           {isHi ? 'बाथरूम, फ्रिज व किचन सफाई' : 'Deep Cleaning & Kitchen Help'}
                         </h2>
                         <p className="text-[11px] font-medium text-slate-500 leading-tight">
@@ -918,12 +1088,12 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                     </button>
                   </div>
 
-                  <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x pb-1">
+                  <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x pb-1.5">
                     {cleaningCookRow.map((service) => renderSwishCard(service, true))}
                   </div>
                 </section>
 
-                {/* SECTION 4: Swish-Style Circular Category Strip */}
+                {/* SECTION 5: Circular Explore Categories Strip */}
                 <section className="space-y-2.5 pt-1">
                   <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
                     {isHi ? 'सभी श्रेणियां देखें' : 'Explore Categories'}
@@ -936,7 +1106,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                         onClick={() => navigateCustomer({ selectedCategoryKey: cat.id })}
                         className="flex flex-col items-center gap-1.5 shrink-0 cursor-pointer group active:scale-95 transition-transform"
                       >
-                        <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-pink-100 group-hover:border-[#E11D48] shadow-xs transition-colors">
+                        <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-white shadow-[0_3px_12px_-3px_rgba(15,23,42,0.12)] group-hover:border-[#E11D48] transition-colors">
                           <img
                             src={cat.thumb}
                             alt={isHi ? cat.name_hi : cat.name}

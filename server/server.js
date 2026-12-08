@@ -1554,11 +1554,13 @@ app.post('/api/professionals/register', bookingPaymentLimiter, (req, res) => {
     phone: cleanPhone,
     avatar: savedSelfieDoc || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
     service_id: sanitizeText(service_id, 40),
-    service_name: category ? category.name : 'Home Service',
+    service_name: category ? category.name : sanitizeText(req.body?.service_name || 'Local Service Pro', 60),
     primary_zone_id: zone.id,
-    zone_name: locality ? `${safeLocality}, Greater Noida` : `${zone.locality}, ${zone.city}`,
+    zone_name: safeLocality || `${zone.locality}, ${zone.city}`,
     locality: safeLocality,
     experience_years: Math.max(0, Math.min(60, Number(experience_years) || 1)),
+    team_size: Math.max(1, Math.min(25, Number(req.body?.team_size) || 1)),
+    is_thekedar: Boolean(req.body?.is_thekedar || Number(req.body?.team_size) > 1),
     skills: skills ? (Array.isArray(skills) ? skills.map(s => sanitizeText(s, 50)) : String(skills).split(',').map(s => sanitizeText(s, 50))) : ['General repair'],
     bio: sanitizeText(bio || 'Certified local professional registered on QuickServe.', 300),
     verification_state: 'pending', // Always forced to pending on registration
@@ -2053,6 +2055,10 @@ let commissionSettings = (db.getSettings() && db.getSettings().commission) || {
     'cat-plumber': { commissionPercent: 15, platformFee: 39, name: 'Plumber' },
     'cat-electrician': { commissionPercent: 15, platformFee: 39, name: 'Electrician' },
     'cat-cleaning': { commissionPercent: 18, platformFee: 49, name: 'Deep Cleaning' },
+    'cat-carpenter': { commissionPercent: 15, platformFee: 29, name: 'Carpenter' },
+    'cat-painter': { commissionPercent: 12, platformFee: 29, name: 'Painter' },
+    'cat-labour': { commissionPercent: 10, platformFee: 29, name: 'Labour Chowk & Thekedar' },
+    'cat-ro': { commissionPercent: 15, platformFee: 29, name: 'RO & Tank Service' }
   }
 };
 
@@ -2179,15 +2185,17 @@ app.post('/api/bookings', bookingPaymentLimiter, (req, res) => {
   }
 
   const category = categories.find(c => c.id === service_id) || categories[0];
+  const requestedCategoryId = sanitizeText(service_id || (category ? category.id : 'cat-maid'), 40);
 
   let pro = professionals.find(p => p.id === professional_id);
   if (!pro) {
-    pro = professionals.find(p => p.service_id === (category ? category.id : 'cat-maid') && p.verification_state === 'verified' && p.is_available) ||
-          professionals.find(p => p.service_id === (category ? category.id : 'cat-maid') && p.verification_state === 'verified') ||
-          professionals[0];
+    pro = professionals.find(p => p.service_id === requestedCategoryId && p.verification_state === 'verified' && p.is_available) ||
+          professionals.find(p => p.service_id === requestedCategoryId && p.verification_state === 'verified') ||
+          null;
   }
 
   // AUTHORITATIVE SERVER-SIDE PRICE CALCULATION (Never trust client-supplied prices or total_amount!)
+  const safeWorkerCount = Math.max(1, Math.min(20, Math.floor(Number(req.body?.worker_count) || 1)));
   let baseCharge = 0;
   let duration = 45;
   let choreItems = [];
@@ -2206,16 +2214,17 @@ app.post('/api/bookings', bookingPaymentLimiter, (req, res) => {
     });
     const rawSum = choreItems.reduce((acc, c) => acc + c.price, 0);
     const stackDiscount = choreItems.length >= 3 ? 99 : 0;
-    baseCharge = Math.max(rawSum - stackDiscount, 49);
+    baseCharge = Math.max(rawSum - stackDiscount, 49) * safeWorkerCount;
     duration = choreItems.reduce((acc, c) => acc + c.duration_mins, 0);
   } else {
     const resolvedPrice = resolveAuthoritativeChorePrice(
-      { title: service_title || sub_service_selected },
+      { id: req.body?.sub_service_id, title: service_title || sub_service_selected },
       categories,
       category
     );
     const subItem = category?.sub_services?.find(s => s.name === sub_service_selected);
-    baseCharge = resolvedPrice || (subItem ? Number(subItem.price) : (category ? Number(category.starting_price) : 299));
+    const singleCharge = resolvedPrice || (subItem ? Number(subItem.price) : (category ? Number(category.starting_price) : 299));
+    baseCharge = singleCharge * safeWorkerCount;
     choreItems = [{
       id: 'chore-default-1',
       title: sanitizeText(service_title || sub_service_selected || (category ? category.name : 'Standard Service'), 100),
@@ -2233,7 +2242,7 @@ app.post('/api/bookings', bookingPaymentLimiter, (req, res) => {
     baseCharge = Math.round(baseCharge * 0.85);
   }
 
-  const targetCatId = category ? category.id : 'cat-maid';
+  const targetCatId = requestedCategoryId || 'cat-maid';
   const catRule = (commissionSettings.categoryRules && commissionSettings.categoryRules[targetCatId]) || {
     commissionPercent: commissionSettings.globalCommissionPercent || 15,
     platformFee: commissionSettings.globalPlatformFee || 29
@@ -2247,7 +2256,7 @@ app.post('/api/bookings', bookingPaymentLimiter, (req, res) => {
   const startOtp = String(crypto.randomInt(1000, 10000));
   const completionOtp = String(crypto.randomInt(1000, 10000));
 
-  const safeLocality = sanitizeText(locality || 'Ansal Golf Links 1, Greater Noida', 120);
+  const safeLocality = sanitizeText(locality || 'Begusarai, Bihar', 120);
   const assignedHub = microHubs.find(h => h.id === hub_id || h.locality.toLowerCase().includes(safeLocality.toLowerCase())) || microHubs[0];
 
   const safePaymentMethod = ['pay_after_work', 'cash', 'upi', 'razorpay', 'wallet'].includes(payment_method)
@@ -2266,15 +2275,16 @@ app.post('/api/bookings', bookingPaymentLimiter, (req, res) => {
 
   const newBooking = {
     id: `bk-${Date.now().toString().slice(-6)}-${crypto.randomBytes(2).toString('hex')}`,
-    booking_reference: `QS-NCR-${crypto.randomInt(1000, 10000)}`,
+    booking_reference: `QS-${crypto.randomInt(10000, 100000)}`,
     customer_name: sanitizeText(customer_name || 'Customer', 80),
     customer_phone: sanitizeText(customer_phone || '', 20),
-    customer_address: sanitizeText(customer_address || 'Ansal Golf Links 1, Greater Noida', 220),
+    customer_address: sanitizeText(customer_address || safeLocality, 220),
     locality: safeLocality,
-    zone_id: sanitizeText(zone_id || 'zone-gnoida-ansal', 50),
-    service_id: category ? category.id : 'cat-maid',
-    service_title: sanitizeText(service_title || (category ? category.name : 'Household Chores'), 100),
+    zone_id: sanitizeText(zone_id || 'zone-begusarai-local', 50),
+    service_id: requestedCategoryId,
+    service_title: sanitizeText(service_title || (category ? category.name : 'Home Service'), 100),
     sub_service_selected: choreItems.map(c => c.title).join(' + '),
+    worker_count: safeWorkerCount,
     status: safeInitialStatus,
     booking_type: chosenMode === 'scheduled' ? 'scheduled' : 'instant',
     booking_mode: chosenMode,
@@ -2330,11 +2340,13 @@ app.post('/api/bookings', bookingPaymentLimiter, (req, res) => {
       try {
         const current = bookings.find(b => b.id === newBooking.id);
         if (current && (current.status === 'requested' || current.status === 'searching')) {
-          const matchedPro = professionals.find(p => 
-            p.service_id === current.service_id && 
-            p.verification_state === 'verified' && 
+          // Match ONLY a real verified partner from the exact requested trade (never assign a mismatched dummy NCR pro)
+          const matchedPro = professionals.find(p =>
+            p.service_id === current.service_id &&
+            p.verification_state === 'verified' &&
+            p.is_available &&
             (p.available_balance === undefined || p.available_balance >= -300)
-          ) || professionals.find(p => p.verification_state === 'verified' && (p.available_balance === undefined || p.available_balance >= -300)) || professionals[0];
+          );
 
           if (matchedPro) {
             current.status = 'partner_assigned';

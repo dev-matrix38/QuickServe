@@ -14,26 +14,47 @@ const SECRET_KEY_FILE = path.join(__secDirname, 'data', '.token_secret');
 // Authoritative server-side service catalog prices (mirrors homeServices.ts + store.js)
 // Never trust prices or totals sent from browser/client requests.
 export const AUTHORITATIVE_SERVICE_PRICES = {
-  // Home Services Cards
+  // Electrician, Motor, Inverter & CCTV
+  's-fan': { title: 'Ceiling Fan & Switch Repair', price: 249, duration_mins: 35 },
+  's-light-fitting': { title: 'Light Fitting & LED Setup', price: 199, duration_mins: 30 },
+  's-mcb-repair': { title: 'MCB Tripping & Short Circuit Fix', price: 499, duration_mins: 45 },
+  's-inverter-repair': { title: 'Inverter, Battery & Cooler Setup', price: 299, duration_mins: 40 },
+  's-cctv-setup': { title: 'CCTV Camera Install & Repair', price: 499, duration_mins: 60 },
+
+  // Plumber, Water Motor & Tank Cleaning
+  's-plumbing-tap': { title: 'Tap Repair & Replacement', price: 299, duration_mins: 35 },
+  's-plumbing-pipe': { title: 'Pipe Leakage & Seepage Fix', price: 399, duration_mins: 45 },
+  's-plumbing-drain': { title: 'Sink & Drainage Unclog', price: 349, duration_mins: 40 },
+  's-water-motor': { title: 'Submersible & Water Motor Repair', price: 349, duration_mins: 45 },
+  's-tank-clean': { title: 'Water Tank Cleaning (500L-2000L)', price: 399, duration_mins: 50 },
+
+  // Labour Chowk & Thekedar Workforce Supply
+  's-labour-helper': { title: 'Daily Helper / Mazdoor (Full Day)', price: 549, duration_mins: 480 },
+  's-labour-mason': { title: 'Raj Mistri / Mason (Brick & Plaster)', price: 799, duration_mins: 480 },
+  's-labour-team': { title: 'Thekedar Crew (1 Mistri + 2 Helpers)', price: 1799, duration_mins: 480 },
+
+  // Carpenter & Painter
+  's-carpenter-door': { title: 'Door, Lock & Hinge Repair', price: 249, duration_mins: 40 },
+  's-carpenter-furniture': { title: 'Bed, Almirah & Furniture Repair', price: 349, duration_mins: 60 },
+  's-painter-day': { title: 'House Painter & Wall Putty (Full Day)', price: 649, duration_mins: 480 },
+
+  // AC, Fridge, RO & Appliances
+  's-ac-service': { title: 'AC Power Jet Servicing', price: 499, duration_mins: 45 },
+  's-ro-service': { title: 'RO Water Purifier Service & Filter', price: 399, duration_mins: 45 },
+  's-appliance-repair': { title: 'Washing Machine & Fridge Repair', price: 399, duration_mins: 45 },
+
+  // Moving, Cleaning & Cook
+  's-moving-truck': { title: 'Mini Truck / Tempo on Demand', price: 799, duration_mins: 60 },
+  's-moving-helpers': { title: 'Moving & Shifting Helpers', price: 499, duration_mins: 60 },
+  's-packing': { title: 'Luggage & Box Packing Help', price: 349, duration_mins: 45 },
   's-hourly': { title: 'Hourly House Maid & Helper', price: 199, duration_mins: 60 },
   's-bathroom': { title: 'Bathroom Deep Cleaning', price: 399, duration_mins: 45 },
   's-utensils': { title: 'Utensil Dishwashing & Sink Clean', price: 149, duration_mins: 30 },
   's-sweeping': { title: 'Floor Sweeping & Mopping', price: 149, duration_mins: 35 },
   's-kitchen-prep': { title: 'Kitchen Platform & Slab Clean', price: 249, duration_mins: 40 },
   's-fridge': { title: 'Refrigerator Deep Sanitization', price: 299, duration_mins: 40 },
-  's-plumbing-tap': { title: 'Tap Repair & Replacement', price: 299, duration_mins: 35 },
-  's-plumbing-pipe': { title: 'Pipe Leakage & Seepage Fix', price: 399, duration_mins: 45 },
-  's-plumbing-drain': { title: 'Sink & Drainage Unclog', price: 349, duration_mins: 40 },
-  's-fan': { title: 'Ceiling Fan & Switch Repair', price: 249, duration_mins: 35 },
-  's-light-fitting': { title: 'Light Fitting & LED Setup', price: 199, duration_mins: 30 },
-  's-mcb-repair': { title: 'MCB Tripping & Short Circuit Fix', price: 499, duration_mins: 45 },
-  's-ac-service': { title: 'AC Power Jet Servicing', price: 499, duration_mins: 45 },
-  's-appliance-repair': { title: 'Washing Machine & Fridge Repair', price: 399, duration_mins: 45 },
   's-cook-meal': { title: 'Daily Home Meal Cook', price: 349, duration_mins: 60 },
-  's-cook-party': { title: 'Party & Gathering Cook', price: 899, duration_mins: 120 },
-  's-moving-truck': { title: 'Mini Truck / Tempo on Demand', price: 799, duration_mins: 60 },
-  's-moving-helpers': { title: 'Moving & Shifting Helpers', price: 499, duration_mins: 60 },
-  's-packing': { title: 'Luggage & Box Packing Help', price: 349, duration_mins: 45 }
+  's-cook-party': { title: 'Party & Gathering Cook', price: 899, duration_mins: 120 }
 };
 
 const ALLOWED_IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp']);

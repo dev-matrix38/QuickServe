@@ -51,12 +51,16 @@ const apiUrl = (path: string) => {
 };
 
 const TRADE_OPTIONS = [
-  { id: 'cat-plumber', name: 'Plumber' },
-  { id: 'cat-electrician', name: 'Electrician' },
+  { id: 'cat-electrician', name: 'Electrician / Inverter / CCTV' },
+  { id: 'cat-plumber', name: 'Plumber / Water Motor / Tanki Clean' },
+  { id: 'cat-labour', name: 'Labour Chowk (Mazdoor / Raj Mistri / Thekedar)' },
+  { id: 'cat-carpenter', name: 'Carpenter (Badhai)' },
+  { id: 'cat-painter', name: 'House Painter & Wall Putty' },
+  { id: 'cat-ac-repair', name: 'AC, Fridge & Appliance Tech' },
+  { id: 'cat-ro', name: 'RO Water Purifier Tech' },
   { id: 'cat-maid', name: 'Maid & Home Cleaning' },
-  { id: 'cat-ac-repair', name: 'AC & Appliance Tech' },
-  { id: 'cat-cook', name: 'Home Cook' },
-  { id: 'cat-packers', name: 'Moving & Shifting' }
+  { id: 'cat-packers', name: 'Moving, Shifting & Tempo' },
+  { id: 'cat-cook', name: 'Home Cook' }
 ];
 
 export const PartnerMobileApp: React.FC<PartnerMobileAppProps> = ({
@@ -86,8 +90,10 @@ export const PartnerMobileApp: React.FC<PartnerMobileAppProps> = ({
 
   // Onboarding KYC Form State (shown only for new unregistered partners)
   const [fullName, setFullName] = useState('');
-  const [serviceId, setServiceId] = useState('cat-plumber');
+  const [serviceId, setServiceId] = useState('cat-electrician');
   const [experienceYears, setExperienceYears] = useState('3');
+  const [isThekedar, setIsThekedar] = useState(false);
+  const [teamSize, setTeamSize] = useState('4');
   const [locality, setLocality] = useState('');
   const [aadhaarNumber, setAadhaarNumber] = useState('');
   const [aadhaarFrontDoc, setAadhaarFrontDoc] = useState('');
@@ -397,8 +403,11 @@ export const PartnerMobileApp: React.FC<PartnerMobileAppProps> = ({
             name: fullName.trim(),
             phone: `+91 ${cleanPhone}`,
             service_id: serviceId,
+            service_name: TRADE_OPTIONS.find((t) => t.id === serviceId)?.name || 'Local Service Pro',
             experience_years: Number(experienceYears) || 2,
-            locality: locality.trim() || 'Greater Noida / Begusarai',
+            is_thekedar: isThekedar,
+            team_size: isThekedar ? Math.max(2, Math.min(25, Number(teamSize) || 4)) : 1,
+            locality: locality.trim() || 'Naokothi / Begusarai',
             aadhaar_number: cleanAadhaar,
             aadhaar_front_doc: aadhaarFrontDoc,
             aadhaar_back_doc: aadhaarBackDoc || aadhaarFrontDoc,
@@ -977,7 +986,7 @@ export const PartnerMobileApp: React.FC<PartnerMobileAppProps> = ({
                 onChange={(e) => setServiceId(e.target.value)}
                 className="w-full px-3 py-2.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-[#E11D48]"
               >
-                {tradeChoices.map((t) => (
+                {TRADE_OPTIONS.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name}
                   </option>
@@ -997,6 +1006,51 @@ export const PartnerMobileApp: React.FC<PartnerMobileAppProps> = ({
             </div>
           </div>
 
+          <div className="p-3 rounded-2xl bg-pink-50/50 border border-pink-100 space-y-2.5">
+            <label className="block text-xs font-bold text-slate-800">
+              Work Type (Mistri or Thekedar Team)
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setIsThekedar(false)}
+                className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                  !isThekedar
+                    ? 'bg-[#E11D48] text-white border-[#E11D48] shadow-xs'
+                    : 'bg-white text-slate-700 border-slate-200'
+                }`}
+              >
+                Single Mistri / Worker
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsThekedar(true)}
+                className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                  isThekedar
+                    ? 'bg-[#E11D48] text-white border-[#E11D48] shadow-xs'
+                    : 'bg-white text-slate-700 border-slate-200'
+                }`}
+              >
+                Thekedar (Team Supply)
+              </button>
+            </div>
+            {isThekedar && (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  How many workers/helpers can you send together?
+                </label>
+                <input
+                  type="number"
+                  min={2}
+                  max={25}
+                  value={teamSize}
+                  onChange={(e) => setTeamSize(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-white border border-pink-200 rounded-xl focus:outline-none focus:border-[#E11D48]"
+                />
+              </div>
+            )}
+          </div>
+
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">Service Area / City *</label>
             <input
@@ -1004,7 +1058,7 @@ export const PartnerMobileApp: React.FC<PartnerMobileAppProps> = ({
               required
               value={locality}
               onChange={(e) => setLocality(e.target.value)}
-              placeholder="e.g. Begusarai Town or Greater Noida"
+              placeholder="e.g. Naokothi, Begusarai or Bakhri"
               className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-[#E11D48]"
             />
           </div>

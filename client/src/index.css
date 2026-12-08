@@ -4,7 +4,7 @@
 
 @layer base {
   :root {
-    --bg-main: #FFF7F9;
+    --bg-main: #FAF7F8;
     --brand-primary: #DB2777;
     --brand-navy: #1F121C;
     --text-primary: #1F121C;
@@ -19,7 +19,7 @@
   }
 
   body {
-    background-color: #FFF7F9;
+    background-color: #FAF7F8;
     color: #1F121C;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
@@ -128,7 +128,18 @@
   -webkit-overflow-scrolling: touch;
 }
 
-/* Ultra-modern Card elevation & spring press micro-interaction */
+/* Ultra-modern Creamy Card elevation & tactile spring press */
+.creamy-card {
+  background-color: #FFFFFF;
+  border: 1px solid rgba(15, 23, 42, 0.05);
+  box-shadow: 0 3px 16px -4px rgba(15, 23, 42, 0.08), 0 1px 4px -1px rgba(15, 23, 42, 0.03);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+  transform: translateZ(0);
+}
+.creamy-card:active {
+  transform: scale(0.97);
+}
+
 .service-card {
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
   box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.04);

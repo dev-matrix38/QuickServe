@@ -76,9 +76,11 @@ export const CleanBookingModal: React.FC<CleanBookingModalProps> = ({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [workerCount, setWorkerCount] = useState(1);
 
-  // Pricing
-  const basePrice = service.startingPrice;
+  // Pricing (supports multi-worker selection for Labour Chowk, Painter, Tanki, Shifting)
+  const unitPrice = service.startingPrice;
+  const basePrice = unitPrice * workerCount;
   const platformFee = 29;
   const totalPrice = basePrice + platformFee;
 
@@ -121,15 +123,18 @@ export const CleanBookingModal: React.FC<CleanBookingModalProps> = ({
     setErrorMsg('');
     setIsSubmitting(true);
     try {
-      const defaultProblem = service.subServiceName || service.title || 'Standard doorstep service';
-      const bookingData: Partial<Booking> = {
+      const qtyNote = workerCount > 1 ? ` (${workerCount} ${service.unitLabel || 'Workers'})` : '';
+      const defaultProblem = `${service.subServiceName || service.title || 'Standard doorstep service'}${qtyNote}`;
+      const bookingData: Partial<Booking> & { worker_count?: number } = {
         customer_name: currentUser.name,
         customer_phone: currentUser.phone,
         customer_address: savedAddress,
         locality: activeCityZone,
         service_id: service.categoryId,
+        sub_service_id: service.id,
         service_title: service.title,
-        sub_service_selected: service.subServiceName || service.title,
+        sub_service_selected: `${service.subServiceName || service.title}${qtyNote}`,
+        worker_count: workerCount,
         base_charge: basePrice,
         platform_fee: platformFee,
         total_amount: totalPrice,
@@ -197,12 +202,67 @@ export const CleanBookingModal: React.FC<CleanBookingModalProps> = ({
         </div>
 
         {/* Modal Scroll Content */}
-        <div className="p-5 overflow-y-auto space-y-5">
+        <div className="p-5 overflow-y-auto space-y-5 bg-[#FAF7F8]">
           
           {errorMsg && (
             <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2 text-xs text-rose-700">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {/* Multi-Worker / Team Quantity Selector (Labour Chowk, Painters, Shifting, Tanks) */}
+          {service.allowQuantity && (
+            <div className="p-4 bg-white rounded-2xl border border-pink-100/80 shadow-[0_2px_10px_-3px_rgba(15,23,42,0.06)] space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-extrabold text-slate-900">
+                    {isHi
+                      ? `कितने ${service.unitLabel_hi || 'कारीगर'} चाहिए?`
+                      : `How many ${service.unitLabel || 'Workers'} needed?`}
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    {isHi
+                      ? `₹${unitPrice} प्रति ${service.unitLabel_hi || 'व्यक्ति'} • 1 से 15 तक चुनें`
+                      : `₹${unitPrice} per ${service.unitLabel || 'worker'} • Select 1 to 15`}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 bg-[#FAF7F8] p-1 rounded-xl border border-slate-200/80">
+                  <button
+                    type="button"
+                    onClick={() => setWorkerCount((c) => Math.max(1, c - 1))}
+                    className="w-8 h-8 rounded-lg bg-white text-slate-800 font-black text-base shadow-2xs active:scale-90 transition-transform cursor-pointer flex items-center justify-center"
+                  >
+                    &minus;
+                  </button>
+                  <span className="w-7 text-center text-sm font-black text-[#E11D48]">{workerCount}</span>
+                  <button
+                    type="button"
+                    onClick={() => setWorkerCount((c) => Math.min(15, c + 1))}
+                    className="w-8 h-8 rounded-lg bg-[#E11D48] text-white font-black text-base shadow-xs active:scale-90 transition-transform cursor-pointer flex items-center justify-center"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {[1, 2, 3, 5, 8].map((qty) => (
+                  <button
+                    key={qty}
+                    type="button"
+                    onClick={() => setWorkerCount(qty)}
+                    className={`flex-1 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer active:scale-95 ${
+                      workerCount === qty
+                        ? 'bg-pink-50 border-[#E11D48] text-[#E11D48]'
+                        : 'bg-white border-slate-200/80 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {qty}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
@@ -345,10 +405,14 @@ export const CleanBookingModal: React.FC<CleanBookingModalProps> = ({
           </div>
 
           {/* 4. Transparent Price Breakdown */}
-          <div className="p-3.5 bg-pink-50/30 border border-pink-100 rounded-xl space-y-1.5 text-xs">
+          <div className="p-4 bg-white border border-pink-100/80 rounded-2xl shadow-[0_2px_10px_-3px_rgba(15,23,42,0.05)] space-y-1.5 text-xs">
             <div className="flex justify-between text-[#705869]">
-              <span>{isHi ? `सेवा शुल्क (${displayTitle})` : `Service Estimate (${displayTitle})`}</span>
-              <span className="font-medium text-[#1F121C]">₹{basePrice}</span>
+              <span>
+                {isHi
+                  ? `सेवा शुल्क (${displayTitle}${workerCount > 1 ? ` × ${workerCount}` : ''})`
+                  : `Service Estimate (${displayTitle}${workerCount > 1 ? ` × ${workerCount}` : ''})`}
+              </span>
+              <span className="font-semibold text-[#1F121C]">₹{basePrice}</span>
             </div>
             <div className="flex justify-between text-[#705869]">
               <span>{isHi ? 'सुरक्षा व 30-दिन वारंटी शुल्क' : 'Safety & 30-Day Warranty Fee'}</span>
