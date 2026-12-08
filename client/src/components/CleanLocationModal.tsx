@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   MapPin,
   Navigation,
@@ -37,6 +37,10 @@ interface LocalityItem {
 
 const CURATED_LOCALITIES: LocalityItem[] = [
   // --- BEGUSARAI & BIHAR LOCALITIES ---
+  { name: 'Naokothi, Begusarai', sub: 'Naokothi Block & Bazaar, Begusarai, Bihar', tag: 'Bihar', pincode: '851130' },
+  { name: 'Bakhri, Begusarai', sub: 'Bakhri Bazaar, Begusarai, Bihar', tag: 'Bihar', pincode: '848201' },
+  { name: 'Manjhaul, Begusarai', sub: 'Manjhaul, Begusarai, Bihar', tag: 'Bihar', pincode: '851127' },
+  { name: 'Teghra, Begusarai', sub: 'Teghra Bazaar, Begusarai, Bihar', tag: 'Bihar', pincode: '851133' },
   { name: 'Harrakh, Begusarai', sub: 'Harrakh Chowk, Begusarai, Bihar', tag: 'Bihar', pincode: '851101' },
   { name: 'Barauni, Begusarai', sub: 'Barauni Junction & Industrial Hub, Bihar', tag: 'Bihar', pincode: '851112' },
   { name: 'IOCL Township, Barauni', sub: 'Refinery Township, Begusarai, Bihar', tag: 'Bihar', pincode: '851114' },
@@ -113,6 +117,8 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
   onSelectZone
 }) => {
   const [manualQuery, setManualQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const wasOpenRef = useRef(false);
   const [selectedArea, setSelectedArea] = useState(() => {
     if (currentZone && !currentZone.includes('Pari Chowk') && !currentZone.includes('Ansal Golf')) {
       return currentZone;
@@ -127,6 +133,7 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
   const [isDetectingGps, setIsDetectingGps] = useState(false);
   const [gpsError, setGpsError] = useState('');
   const [step, setStep] = useState<'select' | 'doorstep'>('select');
+  const [editingAreaManually, setEditingAreaManually] = useState(false);
 
   const [liveSuggestions, setLiveSuggestions] = useState<LocalityItem[]>([]);
   const [isSearchingLive, setIsSearchingLive] = useState(false);
@@ -226,11 +233,16 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
     return () => clearTimeout(timeout);
   }, [manualQuery]);
 
-  // Sync saved doorstep details on open
+  // Sync saved doorstep details ONLY on closed -> open transition so typing is never wiped mid-input
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !wasOpenRef.current) {
+      wasOpenRef.current = true;
       setManualQuery('');
+      if (searchInputRef.current) {
+        searchInputRef.current.value = '';
+      }
       setStep('select');
+      setEditingAreaManually(false);
       setGpsError('');
       if (currentZone && !currentZone.includes('Pari Chowk') && !currentZone.includes('Ansal Golf')) {
         setSelectedArea(currentZone);
@@ -252,6 +264,8 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
           }
         }
       } catch {}
+    } else if (!isOpen) {
+      wasOpenRef.current = false;
     }
   }, [isOpen, currentZone]);
 
@@ -444,11 +458,7 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
           </button>
 
           <h2 className="text-[17px] font-bold text-slate-900 tracking-tight truncate font-heading">
-            {step === 'doorstep'
-              ? 'Enter doorstep details'
-              : qClean
-              ? 'Search area or apartment name'
-              : 'Select a location'}
+            {step === 'doorstep' ? 'Enter doorstep details' : 'Select a location'}
           </h2>
         </div>
 
@@ -456,19 +466,26 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
         <div className="flex-1 overflow-y-auto px-4 pb-6 overscroll-contain">
           {step === 'select' ? (
             <div className="space-y-5">
-              {/* Swish-Style Rounded Search Location Bar (Pink Icon) */}
+              {/* Swish-Style Rounded Search Location Bar (Uncontrolled ref avoids Android IME word wipes) */}
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#E11D48]">
                   <Search className="w-4 h-4 stroke-[2.5]" />
                 </div>
                 <input
+                  ref={searchInputRef}
                   type="text"
-                  value={manualQuery}
+                  defaultValue={manualQuery}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="words"
+                  spellCheck={false}
+                  enterKeyHint="search"
                   onChange={(e) => setManualQuery(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && manualQuery.trim()) {
+                    const val = searchInputRef.current?.value ?? manualQuery;
+                    if (e.key === 'Enter' && val.trim()) {
                       e.preventDefault();
-                      handleSelectArea(manualQuery.trim());
+                      handleSelectArea(val.trim());
                     }
                   }}
                   placeholder="Search location"
@@ -477,7 +494,13 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
                 {manualQuery && (
                   <button
                     type="button"
-                    onClick={() => setManualQuery('')}
+                    onClick={() => {
+                      if (searchInputRef.current) {
+                        searchInputRef.current.value = '';
+                        searchInputRef.current.focus();
+                      }
+                      setManualQuery('');
+                    }}
                     className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-700 cursor-pointer"
                   >
                     <X className="w-4 h-4" />
@@ -606,14 +629,14 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setStep('select')}
+                  onClick={() => setEditingAreaManually(true)}
                   className="text-xs font-bold text-[#E11D48] hover:underline shrink-0 cursor-pointer"
                 >
                   Change
                 </button>
               </div>
 
-              {!selectedArea && (
+              {(editingAreaManually || !selectedArea) && (
                 <div>
                   <label className="block text-xs font-bold text-slate-800 mb-1.5">
                     City / Area / Locality <span className="text-[#E11D48]">*</span>
@@ -621,8 +644,15 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
                   <input
                     type="text"
                     value={selectedArea}
-                    onChange={(e) => setSelectedArea(e.target.value)}
-                    placeholder="e.g. Harrakh, Begusarai or Sector 62, Noida"
+                    autoComplete="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    onFocus={() => setEditingAreaManually(true)}
+                    onChange={(e) => {
+                      setEditingAreaManually(true);
+                      setSelectedArea(e.target.value);
+                    }}
+                    placeholder="e.g. Naokothi, Begusarai or Harrakh"
                     className="w-full px-4 py-3 text-sm bg-white border border-slate-200 rounded-2xl focus:outline-none focus:border-[#E11D48] focus:ring-2 focus:ring-pink-500/15 text-slate-900"
                   />
                 </div>
@@ -635,8 +665,11 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
                 <input
                   type="text"
                   value={houseNo}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
                   onChange={(e) => setHouseNo(e.target.value)}
-                  placeholder="e.g. Flat 402, Tower B"
+                  placeholder="e.g. Ward 5, House 12"
                   className="w-full px-4 py-3 text-sm bg-white border border-slate-200 rounded-2xl focus:outline-none focus:border-[#E11D48] focus:ring-2 focus:ring-pink-500/15 text-slate-900"
                 />
               </div>
@@ -648,8 +681,11 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
                 <input
                   type="text"
                   value={streetBuilding}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
                   onChange={(e) => setStreetBuilding(e.target.value)}
-                  placeholder="e.g. Knowledge Park 3 / Main Road"
+                  placeholder="e.g. Station Road / Main Chowk"
                   className="w-full px-4 py-3 text-sm bg-white border border-slate-200 rounded-2xl focus:outline-none focus:border-[#E11D48] focus:ring-2 focus:ring-pink-500/15 text-slate-900"
                 />
               </div>
@@ -661,8 +697,11 @@ export const CleanLocationModal: React.FC<CleanLocationModalProps> = ({
                 <input
                   type="text"
                   value={landmark}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
                   onChange={(e) => setLandmark(e.target.value)}
-                  placeholder="e.g. Near Metro Gate 2"
+                  placeholder="e.g. Near Kali Mandir / High School"
                   className="w-full px-4 py-3 text-sm bg-white border border-slate-200 rounded-2xl focus:outline-none focus:border-[#E11D48] focus:ring-2 focus:ring-pink-500/15 text-slate-900"
                 />
               </div>

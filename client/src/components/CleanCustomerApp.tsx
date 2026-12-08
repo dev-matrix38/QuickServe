@@ -613,6 +613,9 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                   <input
                     type="text"
                     value={searchQuery}
+                    autoComplete="off"
+                    autoCorrect="off"
+                    spellCheck={false}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={isHi ? 'खोजें "प्लंबर, पंखा, AC, नल"' : 'Search "Plumber, Electrician, AC"'}
                     className="flex-1 min-w-0 text-[13px] font-medium text-slate-900 placeholder-slate-400 bg-transparent focus:outline-none"
