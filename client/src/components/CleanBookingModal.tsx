@@ -14,6 +14,7 @@ interface CleanBookingModalProps {
   service: HomeServiceCard;
   currentUser: CustomerUser;
   activeCityZone: string;
+  lang?: 'en' | 'hi';
   onClose: () => void;
   onSuccess: (booking: Booking) => void;
   onOpenLocationModal: () => void;
@@ -23,10 +24,13 @@ export const CleanBookingModal: React.FC<CleanBookingModalProps> = ({
   service,
   currentUser,
   activeCityZone,
+  lang = 'en',
   onClose,
   onSuccess,
   onOpenLocationModal
 }) => {
+  const isHi = lang === 'hi';
+  const displayTitle = isHi && service.title_hi ? service.title_hi : service.title;
   // Date options
   const today = new Date();
   const tomorrow = new Date(Date.now() + 86400000);
@@ -37,7 +41,7 @@ export const CleanBookingModal: React.FC<CleanBookingModalProps> = ({
   };
 
   const [selectedDate, setSelectedDate] = useState<string>('Today');
-  const [selectedSlot, setSelectedSlot] = useState<string>('10:00 AM - 01:00 PM');
+  const [selectedSlot, setSelectedSlot] = useState<string>('09:00 AM - 12:00 PM');
   const [problemDescription, setProblemDescription] = useState('');
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'pay_after_work' | 'upi'>('pay_after_work');
@@ -173,8 +177,14 @@ export const CleanBookingModal: React.FC<CleanBookingModalProps> = ({
               />
             )}
             <div>
-              <h2 className="text-base font-bold text-[#0F172A] leading-snug">Book {service.title}</h2>
-              <p className="text-xs text-[#64748B] mt-0.5">Estimated time: ~{service.duration_mins} mins • Starts at ₹{service.startingPrice}</p>
+              <h2 className="text-base font-bold text-[#0F172A] leading-snug">
+                {isHi ? `बुक करें: ${displayTitle}` : `Book ${displayTitle}`}
+              </h2>
+              <p className="text-xs text-[#64748B] mt-0.5">
+                {isHi
+                  ? `अनुमानित समय: ~${service.duration_mins} मिनट • शुरुआती दर ₹${service.startingPrice}`
+                  : `Estimated time: ~${service.duration_mins} mins • Starts at ₹${service.startingPrice}`}
+              </p>
             </div>
           </div>
           <button
@@ -199,14 +209,14 @@ export const CleanBookingModal: React.FC<CleanBookingModalProps> = ({
           {/* 1. Date & Time Slot */}
           <div>
             <label className="block text-xs font-semibold text-[#1F121C] uppercase tracking-wider mb-2">
-              1. Select Date & Time Slot
+              {isHi ? '1. तारीख और समय चुनें' : '1. Select Date & Time Slot'}
             </label>
             
             {/* Date chips */}
             <div className="grid grid-cols-3 gap-2 mb-2.5">
               {[
-                { key: 'Today', label: `Today (${formatDateLabel(today).split(' ')[1]} ${formatDateLabel(today).split(' ')[2]})` },
-                { key: 'Tomorrow', label: `Tomorrow (${formatDateLabel(tomorrow).split(' ')[1]} ${formatDateLabel(tomorrow).split(' ')[2]})` },
+                { key: 'Today', label: `${isHi ? 'आज' : 'Today'} (${formatDateLabel(today).split(' ')[1]} ${formatDateLabel(today).split(' ')[2]})` },
+                { key: 'Tomorrow', label: `${isHi ? 'कल' : 'Tomorrow'} (${formatDateLabel(tomorrow).split(' ')[1]} ${formatDateLabel(tomorrow).split(' ')[2]})` },
                 { key: 'DayAfter', label: formatDateLabel(dayAfter) }
               ].map(d => (
                 <button
@@ -259,14 +269,14 @@ export const CleanBookingModal: React.FC<CleanBookingModalProps> = ({
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-semibold text-[#1F121C] uppercase tracking-wider">
-                2. Service Address
+                {isHi ? '2. सेवा का पता' : '2. Service Address'}
               </label>
               <button
                 type="button"
                 onClick={onOpenLocationModal}
                 className="text-xs font-semibold text-pink-600 hover:text-pink-700 hover:underline cursor-pointer"
               >
-                Change Address
+                {isHi ? 'पता बदलें' : 'Change Address'}
               </button>
             </div>
             <div className="p-3 bg-pink-50/40 border border-pink-100 rounded-xl flex items-start gap-2.5">
@@ -281,7 +291,7 @@ export const CleanBookingModal: React.FC<CleanBookingModalProps> = ({
           {/* 3. Payment Mode */}
           <div>
             <label className="block text-xs font-semibold text-[#1F121C] uppercase tracking-wider mb-2">
-              3. Payment Mode
+              {isHi ? '3. भुगतान का तरीका' : '3. Payment Mode'}
             </label>
             <div className="grid grid-cols-2 gap-2.5">
               <button
@@ -296,13 +306,17 @@ export const CleanBookingModal: React.FC<CleanBookingModalProps> = ({
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
                     <Banknote className={`w-4 h-4 ${paymentMethod === 'pay_after_work' ? 'text-emerald-600' : 'text-slate-400'}`} />
-                    <span className="text-xs font-black text-slate-900">Pay on Visit</span>
+                    <span className="text-xs font-black text-slate-900">
+                      {isHi ? 'काम के बाद दें' : 'Pay on Visit'}
+                    </span>
                   </div>
                   <span className="px-1.5 py-0.2 bg-emerald-600 text-white text-[9px] font-black rounded-md">
-                    Recommended
+                    {isHi ? 'बेस्ट' : 'Recommended'}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-600 mt-1.5 font-medium leading-tight">Cash or UPI after work • ₹0 Advance</p>
+                <p className="text-[11px] text-slate-600 mt-1.5 font-medium leading-tight">
+                  {isHi ? 'काम होने पर नकद या UPI • ₹0 एडवांस' : 'Cash or UPI after work • ₹0 Advance'}
+                </p>
               </button>
 
               <button
@@ -317,7 +331,9 @@ export const CleanBookingModal: React.FC<CleanBookingModalProps> = ({
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
                     <Smartphone className={`w-4 h-4 ${paymentMethod === 'upi' ? 'text-pink-600' : 'text-slate-400'}`} />
-                    <span className="text-xs font-black text-[#1F121C]">Pay via UPI</span>
+                    <span className="text-xs font-black text-[#1F121C]">
+                      {isHi ? 'UPI से दें' : 'Pay via UPI'}
+                    </span>
                   </div>
                   <span className="px-1.5 py-0.2 bg-pink-100 text-pink-700 text-[9px] font-black rounded-md">
                     Verify UTR
@@ -331,27 +347,31 @@ export const CleanBookingModal: React.FC<CleanBookingModalProps> = ({
           {/* 4. Transparent Price Breakdown */}
           <div className="p-3.5 bg-pink-50/30 border border-pink-100 rounded-xl space-y-1.5 text-xs">
             <div className="flex justify-between text-[#705869]">
-              <span>Service Estimate ({service.title})</span>
+              <span>{isHi ? `सेवा शुल्क (${displayTitle})` : `Service Estimate (${displayTitle})`}</span>
               <span className="font-medium text-[#1F121C]">₹{basePrice}</span>
             </div>
             <div className="flex justify-between text-[#705869]">
-              <span>Safety & Convenience Fee</span>
+              <span>{isHi ? 'सुरक्षा व 30-दिन वारंटी शुल्क' : 'Safety & 30-Day Warranty Fee'}</span>
               <span className="font-medium text-[#1F121C]">₹{platformFee}</span>
             </div>
             <div className="flex justify-between text-[#705869]">
-              <span>Taxes & Doorstep Visit</span>
-              <span className="text-pink-700 font-semibold">Free</span>
+              <span>{isHi ? 'आने-जाने का चार्ज' : 'Doorstep Visit & Inspection'}</span>
+              <span className="text-pink-700 font-semibold">{isHi ? 'मुफ्त' : 'Free'}</span>
             </div>
             <div className="pt-2 border-t border-pink-100 flex justify-between font-bold text-[#1F121C] text-sm">
-              <span>Total Amount</span>
+              <span>{isHi ? 'कुल राशि' : 'Total Amount'}</span>
               <span className="text-pink-600 font-extrabold">₹{totalPrice}</span>
             </div>
           </div>
 
-          {/* Cancellation Policy footnote */}
+          {/* Warranty & Cancellation Policy footnote */}
           <div className="flex items-center gap-2 text-xs text-[#705869]">
             <ShieldCheck className="w-4 h-4 text-pink-600 shrink-0" />
-            <span>Free cancellation anytime before partner arrives. Zero advance risk.</span>
+            <span>
+              {isHi
+                ? '30 दिन की मुफ्त री-वर्क वारंटी • कारीगर आने से पहले फ्री कैंसिलेशन।'
+                : '30-Day Free Rework Warranty included • Free cancellation before arrival.'}
+            </span>
           </div>
 
         </div>
@@ -359,7 +379,9 @@ export const CleanBookingModal: React.FC<CleanBookingModalProps> = ({
         {/* Footer Action */}
         <div className="p-4 border-t border-pink-100 bg-white flex items-center justify-between">
           <div>
-            <p className="text-xs text-pink-900/60 font-bold uppercase tracking-wider">Total Payable</p>
+            <p className="text-xs text-pink-900/60 font-bold uppercase tracking-wider">
+              {isHi ? 'कुल देय राशि' : 'Total Payable'}
+            </p>
             <p className="text-lg font-extrabold text-[#1F121C]">₹{totalPrice}</p>
           </div>
           <button
@@ -371,18 +393,18 @@ export const CleanBookingModal: React.FC<CleanBookingModalProps> = ({
             {isSubmitting ? (
               <>
                 <RefreshCw className="w-4 h-4 animate-spin" />
-                <span>Confirming Order...</span>
+                <span>{isHi ? 'ऑर्डर कन्फर्म हो रहा है...' : 'Confirming Order...'}</span>
               </>
             ) : paymentMethod === 'upi' ? (
               <>
                 <QrCode className="w-4 h-4" />
-                <span>Pay ₹{totalPrice} via UPI</span>
+                <span>{isHi ? `UPI से ₹${totalPrice} दें` : `Pay ₹${totalPrice} via UPI`}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </>
             ) : (
               <>
                 <CheckCircle2 className="w-4 h-4" />
-                <span>Place Order</span>
+                <span>{isHi ? 'ऑर्डर बुक करें' : 'Place Order'}</span>
               </>
             )}
           </button>

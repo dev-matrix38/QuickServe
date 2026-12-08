@@ -1,4 +1,5 @@
 // Curated 2D Home Services - QuickServe Marketplace
+// Ordered for Tier-2/3 & Begusarai demand: Electrician, Plumber & AC/Appliances first.
 
 export interface HomeServiceCard {
   id: string;
@@ -23,199 +24,100 @@ export interface HomeServiceCard {
 
 export const professionalHomeServices: HomeServiceCard[] = [
   // ==========================================
-  // 1. CLEANING & MAID SERVICES
+  // 1. ELECTRICIAN SERVICES (HIGHEST DEMAND)
   // ==========================================
   {
-    id: 's-hourly',
-    title: 'Hourly House Maid & Helper',
-    title_hi: 'प्रति घंटा घरेलू सहायिका',
-    categorySlug: 'maid-helper',
-    categoryId: 'cat-maid',
-    subServiceName: 'Emergency household helper',
-    image: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=600&auto=format&fit=crop&q=80',
-    startingPrice: 199,
-    duration_mins: 60,
-    tagline: 'On-demand helper for dusting, mopping & kitchen chores',
-    filterGroup: 'cleaning',
-    isPopular: true,
-    includedTasks: [
-      'Room tidying, dusting & organizing items',
-      'Floor sweeping and disinfectant mopping',
-      'Utensil dishwashing & kitchen platform clearing',
-      'Vegetable peeling, chopping & meal prep assistance'
-    ],
-    excludedTasks: [
-      'Moving heavy furniture (>15 kg) or high ladder work',
-      'Exterior balcony glass cleaning at unsafe heights',
-      'Full meal cooking for parties (book dedicated cook)'
-    ],
-    includedTasks_hi: [
-      'कमरे की व्यवस्था, डस्टिंग और सामान व्यवस्थित करना',
-      'झाड़ू लगाना और फर्श का फिनाइल पोछा',
-      'बर्तनों की धुलाई और किचन स्लैब की सफाई'
-    ],
-    excludedTasks_hi: [
-      'भारी फर्नीचर (15 किग्रा से अधिक) उठाना',
-      'ऊंचाई पर बाहरी खिड़कियों की सफाई'
-    ],
-    materialsNote: 'Customer to provide broom, mop, cleaning liquids & bucket.'
-  },
-  {
-    id: 's-bathroom',
-    title: 'Bathroom Deep Cleaning',
-    title_hi: 'बाथरूम की गहरी सफाई',
-    categorySlug: 'maid-helper',
-    categoryId: 'cat-maid',
-    subServiceName: 'Deep bathroom sanitization',
-    image: 'https://images.unsplash.com/photo-1584820927498-cfe5211fd8bf?w=600&auto=format&fit=crop&q=80',
-    startingPrice: 399,
-    duration_mins: 45,
-    tagline: 'Spotless tiles, commode, mirror and sink descaling',
-    filterGroup: 'cleaning',
-    isPopular: true,
-    includedTasks: [
-      'Toilet pot, commode rim & jet thorough scrubbing',
-      'Wall tile soap scum, scaling & yellow stain removal',
-      'Chrome tap, showerhead & fixtures descaling & shine',
-      'Floor scrubbing, drain clearing & pleasant scent spray'
-    ],
-    excludedTasks: [
-      'Underground drainage excavation or sewer line unclogging',
-      'Replacing broken tiles or plumbing pipe repair'
-    ],
-    includedTasks_hi: [
-      'टॉयलेट पॉट, सीट रिम और जेट की ब्रश से गहरी सफाई',
-      'दीवार की टाइल्स पर साबुन व पानी के जिद्दी दाग हटाना',
-      'नल, शॉवर और क्रोम फिटिंग्स से खारे पानी के निशान हटाना'
-    ],
-    excludedTasks_hi: [
-      'सीवर लाइन की खुदाई या टाइल्स बदलना'
-    ]
-  },
-  {
-    id: 's-utensils',
-    title: 'Utensil Dishwashing & Sink Clean',
-    title_hi: 'बर्तन धुलाई और सिंक सफाई',
-    categorySlug: 'maid-helper',
-    categoryId: 'cat-maid',
-    subServiceName: 'Utensil washing & kitchen sink clearing',
-    image: 'https://images.unsplash.com/photo-1584622781564-1d987f7333c1?w=600&auto=format&fit=crop&q=80',
-    startingPrice: 149,
-    duration_mins: 30,
-    tagline: 'Dish scrub, foam rinse, drying rack & sink hygiene',
-    filterGroup: 'kitchen',
-    isPopular: true,
-    includedTasks: [
-      'Scrubbing and washing all dirty utensils, pans & plates',
-      'Rinsing with clean water and neatly stacking in dish rack',
-      'Scrubbing kitchen sink basin, tap & drain food trap',
-      'Wiping water splash from sink platform'
-    ],
-    excludedTasks: [
-      'Chimney filter deep chemical degreasing (book Kitchen Deep Clean)',
-      'Washing more than 40 heavy industrial catering utensils'
-    ],
-    includedTasks_hi: [
-      'बर्तनों की साबुन व स्क्रबर से अच्छी धुलाई',
-      'पानी से धोकर बर्तनों को रैक में लगाना',
-      'सिंक और जाली की पूरी सफाई'
-    ],
-    excludedTasks_hi: [
-      'चिमनी की केमिकल सफाई'
-    ],
-    materialsNote: 'Customer to provide dishwash bar/liquid, scrubber and clean water.'
-  },
-  {
-    id: 's-sweeping',
-    title: 'Floor Sweeping & Mopping',
-    title_hi: 'झाड़ू और पोछा सेवा',
-    categorySlug: 'maid-helper',
-    categoryId: 'cat-maid',
-    subServiceName: 'Disinfectant floor care',
-    image: 'https://images.unsplash.com/photo-1527515637462-cff94eecc1ac?w=600&auto=format&fit=crop&q=80',
-    startingPrice: 149,
-    duration_mins: 35,
-    tagline: 'Corner-to-corner floor sweeping & fragrant phenyl mopping',
-    filterGroup: 'cleaning',
-    includedTasks: [
-      'Dry sweeping of all rooms, living area & balconies',
-      'Under-bed and sofa-edge dust bunny removal',
-      'Disinfectant germ-kill wet mopping of all hard floors',
-      'Waste paper bin emptying & trash bag tie-up'
-    ],
-    excludedTasks: [
-      'Industrial floor buffering machine grinding',
-      'Cement mortar paint scraping from floor tiles'
-    ],
-    includedTasks_hi: [
-      'सभी कमरों में अच्छी तरह झाड़ू लगाना',
-      'फिनाइल और कीटाणुनाशक से गीला पोछा लगाना'
-    ],
-    excludedTasks_hi: [
-      'मशीन से मार्बल घिसाई'
-    ]
-  },
-  {
-    id: 's-kitchen-prep',
-    title: 'Kitchen Platform & Slab Clean',
-    title_hi: 'किचन स्लैब व चिमनी सफाई',
-    categorySlug: 'maid-helper',
-    categoryId: 'cat-maid',
-    subServiceName: 'Degreasing cooking counter',
-    image: 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=600&auto=format&fit=crop&q=80',
+    id: 's-fan',
+    title: 'Ceiling Fan & Switch Repair',
+    title_hi: 'पंखा और स्विच बोर्ड मरम्मत',
+    categorySlug: 'electrician',
+    categoryId: 'cat-electrician',
+    subServiceName: 'Fan & switchboard service',
+    image: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=600&auto=format&fit=crop&q=80',
     startingPrice: 249,
-    duration_mins: 40,
-    tagline: 'Countertop degreasing, stove burner scrub & tile shine',
-    filterGroup: 'kitchen',
+    duration_mins: 35,
+    tagline: 'Fan regulator fix, capacitor replacement & switch repair',
+    filterGroup: 'repairs',
+    isPopular: true,
     includedTasks: [
-      'Gas stove top, brass burners & drip tray degreasing',
-      'Granite kitchen platform & backsplash tile scrub',
-      'Kitchen sink scrubbing and drain strainer clearing',
-      'Wiping cabinet exterior door fronts'
+      'Ceiling fan unmounting, downrod inspection & capacitor check',
+      'Replacing burnt modular switch, 3-pin socket or fan regulator',
+      'Eliminating noisy fan hum or wobble alignment'
     ],
     excludedTasks: [
-      'Opening motor chimney duct motor assembly',
-      'Pest control fumigation inside hollow cabinets'
+      'Motor copper rewinding for burnt motors (requires workshop)',
+      'New electrical accessories (customer to provide switches)'
     ],
     includedTasks_hi: [
-      'गैस चूल्हा, बर्नर और स्लैब से तेल-मसाले के दाग हटाना',
-      'किचन सिंक और जाली की गहरी सफाई'
+      'सीलिंग पंखे का कैपेसिटर या रेगुलेटर बदलना',
+      'खराब या जला हुआ स्विच/सॉकेट बदलना',
+      'पंखे की आवाज़ व बैलेंस ठीक करना'
     ],
     excludedTasks_hi: [
-      'चिमनी की मोटर खोलना'
+      'पंखे की मोटर वाइंडिंग (वर्कशॉप का काम)'
     ]
   },
   {
-    id: 's-fridge',
-    title: 'Refrigerator Deep Sanitization',
-    title_hi: 'फ्रिज की अंदरूनी सफाई',
-    categorySlug: 'maid-helper',
-    categoryId: 'cat-maid',
-    subServiceName: 'Food-safe fridge detailing',
-    image: 'https://images.unsplash.com/photo-1571175443880-49e1d25b2bc5?w=600&auto=format&fit=crop&q=80',
-    startingPrice: 299,
-    duration_mins: 40,
-    tagline: 'Shelves removal, odor removal & antibacterial wipe',
-    filterGroup: 'kitchen',
+    id: 's-light-fitting',
+    title: 'Light Fitting & LED Setup',
+    title_hi: 'लाइट, झूमर व एलईडी इंस्टॉलेशन',
+    categorySlug: 'electrician',
+    categoryId: 'cat-electrician',
+    subServiceName: 'Lighting installation',
+    image: 'https://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=600&auto=format&fit=crop&q=80',
+    startingPrice: 199,
+    duration_mins: 30,
+    tagline: 'Install wall sconces, ceiling LED panels, tube lights & chandeliers',
+    filterGroup: 'repairs',
+    isPopular: true,
     includedTasks: [
-      'Removing all shelves, vegetable crisper baskets & door racks',
-      'Warm soap wash of all trays and stain wipeout',
-      'Door rubber gasket fungal mildew wipe & deodorizing spray'
+      'Drilling and mounting new LED batten or false ceiling spotlights',
+      'Wiring connection to existing switchboard with insulation',
+      'Safety testing of earthing and switch polarity'
     ],
     excludedTasks: [
-      'Compressor cooling gas refill or electrical thermostat repair'
+      'High ladder work exceeding 12 feet without scaffolding'
     ],
     includedTasks_hi: [
-      'फ्रिज की सभी ट्रे और बास्केट धोकर साफ करना',
-      'रबर गास्केट से फंगस हटाना व बदबू दूर करना'
+      'नई ट्यूबलाइट, एलईडी पैनल या वॉल लाइट लगाना',
+      'वायरिंग और अर्थिंग की जांच'
     ],
     excludedTasks_hi: [
-      'गैस रिफिल या कंप्रेसर रिपेयर'
+      '12 फीट से ऊंची छत पर काम'
+    ]
+  },
+  {
+    id: 's-mcb-repair',
+    title: 'MCB Tripping & Short Circuit Fix',
+    title_hi: 'एमसीबी ट्रिपिंग, इनवर्टर व शॉर्ट सर्किट',
+    categorySlug: 'electrician',
+    categoryId: 'cat-electrician',
+    subServiceName: 'Electrical fault diagnosis',
+    image: 'https://images.unsplash.com/photo-1621905251918-48416bd8575a?w=600&auto=format&fit=crop&q=80',
+    startingPrice: 499,
+    duration_mins: 45,
+    tagline: 'Troubleshoot frequent power cut, MCB tripping & burnt wires',
+    filterGroup: 'repairs',
+    isPopular: true,
+    includedTasks: [
+      'Multimeter diagnosis of short-circuit loop in house circuit',
+      'Isolating faulty appliance line and testing load distribution',
+      'Replacing faulty single pole or double pole MCB breaker'
+    ],
+    excludedTasks: [
+      'Complete house rewiring through concealed conduits'
+    ],
+    includedTasks_hi: [
+      'बार-बार एमसीबी गिरने का कारण ढूंढकर ठीक करना',
+      'शॉर्ट सर्किट की लाइन अलग करना व एमसीबी बदलना'
+    ],
+    excludedTasks_hi: [
+      'पूरे घर की नई वायरिंग'
     ]
   },
 
   // ==========================================
-  // 2. PLUMBER SERVICES
+  // 2. PLUMBER SERVICES (HIGHEST DEMAND)
   // ==========================================
   {
     id: 's-plumbing-tap',
@@ -252,7 +154,7 @@ export const professionalHomeServices: HomeServiceCard[] = [
   {
     id: 's-plumbing-pipe',
     title: 'Pipe Leakage & Seepage Fix',
-    title_hi: 'पाइप लीकेज व सीपेज मरम्मत',
+    title_hi: 'पाइप लीकेज व पानी टंकी मरम्मत',
     categorySlug: 'plumber',
     categoryId: 'cat-plumber',
     subServiceName: 'Leakage diagnosis & sealing',
@@ -261,6 +163,7 @@ export const professionalHomeServices: HomeServiceCard[] = [
     duration_mins: 45,
     tagline: 'Locate water leaks, seal joints & replace cracked PVC pipes',
     filterGroup: 'repairs',
+    isPopular: true,
     includedTasks: [
       'Diagnosing wall seepage and dripping pipe joints',
       'Replacing cracked PVC / CPVC elbow, union & pipe section',
@@ -307,98 +210,7 @@ export const professionalHomeServices: HomeServiceCard[] = [
   },
 
   // ==========================================
-  // 3. ELECTRICIAN SERVICES
-  // ==========================================
-  {
-    id: 's-fan',
-    title: 'Ceiling Fan & Switch Repair',
-    title_hi: 'पंखा और स्विच मरम्मत',
-    categorySlug: 'electrician',
-    categoryId: 'cat-electrician',
-    subServiceName: 'Fan & switchboard service',
-    image: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=600&auto=format&fit=crop&q=80',
-    startingPrice: 249,
-    duration_mins: 35,
-    tagline: 'Fan regulator fix, capacitor replacement & switch repair',
-    filterGroup: 'repairs',
-    isPopular: true,
-    includedTasks: [
-      'Ceiling fan unmounting, downrod inspection & capacitor check',
-      'Replacing burnt modular switch, 3-pin socket or fan regulator',
-      'Eliminating noisy fan hum or wobble alignment'
-    ],
-    excludedTasks: [
-      'Motor copper rewinding for burnt motors (requires workshop)',
-      'New electrical accessories (customer to provide switches)'
-    ],
-    includedTasks_hi: [
-      'सीलिंग पंखे का कैपेसिटर या रेगुलेटर बदलना',
-      'खराब या जला हुआ स्विच/सॉकेट बदलना',
-      'पंखे की आवाज़ व बैलेंस ठीक करना'
-    ],
-    excludedTasks_hi: [
-      'पंखे की मोटर वाइंडिंग (वर्कशॉप का काम)'
-    ]
-  },
-  {
-    id: 's-light-fitting',
-    title: 'Light Fitting & LED Setup',
-    title_hi: 'लाइट, झूमर व एलईडी इंस्टॉलेशन',
-    categorySlug: 'electrician',
-    categoryId: 'cat-electrician',
-    subServiceName: 'Lighting installation',
-    image: 'https://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=600&auto=format&fit=crop&q=80',
-    startingPrice: 199,
-    duration_mins: 30,
-    tagline: 'Install wall sconces, ceiling LED panels, tube lights & chandeliers',
-    filterGroup: 'repairs',
-    includedTasks: [
-      'Drilling and mounting new LED batten or false ceiling spotlights',
-      'Wiring connection to existing switchboard with insulation',
-      'Safety testing of earthing and switch polarity'
-    ],
-    excludedTasks: [
-      'High ladder work exceeding 12 feet without scaffolding'
-    ],
-    includedTasks_hi: [
-      'नई ट्यूबलाइट, एलईडी पैनल या वॉल लाइट लगाना',
-      'वायरिंग और अर्थिंग की जांच'
-    ],
-    excludedTasks_hi: [
-      '12 फीट से ऊंची छत पर काम'
-    ]
-  },
-  {
-    id: 's-mcb-repair',
-    title: 'MCB Tripping & Short Circuit Fix',
-    title_hi: 'एमसीबी ट्रिपिंग व शॉर्ट सर्किट डायग्नोसिस',
-    categorySlug: 'electrician',
-    categoryId: 'cat-electrician',
-    subServiceName: 'Electrical fault diagnosis',
-    image: 'https://images.unsplash.com/photo-1621905251918-48416bd8575a?w=600&auto=format&fit=crop&q=80',
-    startingPrice: 499,
-    duration_mins: 45,
-    tagline: 'Troubleshoot frequent power cut, MCB tripping & burnt wires',
-    filterGroup: 'repairs',
-    includedTasks: [
-      'Multimeter diagnosis of short-circuit loop in house circuit',
-      'Isolating faulty appliance line and testing load distribution',
-      'Replacing faulty single pole or double pole MCB breaker'
-    ],
-    excludedTasks: [
-      'Complete house rewiring through concealed conduits'
-    ],
-    includedTasks_hi: [
-      'बार-बार एमसीबी गिरने का कारण ढूंढकर ठीक करना',
-      'शॉर्ट सर्किट की लाइन अलग करना व एमसीबी बदलना'
-    ],
-    excludedTasks_hi: [
-      'पूरे घर की नई वायरिंग'
-    ]
-  },
-
-  // ==========================================
-  // 4. AC & APPLIANCES SERVICES
+  // 3. AC, FRIDGE & APPLIANCE SERVICES
   // ==========================================
   {
     id: 's-ac-service',
@@ -434,8 +246,8 @@ export const professionalHomeServices: HomeServiceCard[] = [
   },
   {
     id: 's-appliance-repair',
-    title: 'Washing Machine & Fridge Repair',
-    title_hi: 'वाशिंग मशीन और फ्रिज रिपेयर',
+    title: 'Washing Machine, Fridge & RO Repair',
+    title_hi: 'फ्रिज, वाशिंग मशीन व आरओ रिपेयर',
     categorySlug: 'ac-repair',
     categoryId: 'cat-ac-repair',
     subServiceName: 'Doorstep appliance diagnostic & fix',
@@ -444,6 +256,7 @@ export const professionalHomeServices: HomeServiceCard[] = [
     duration_mins: 45,
     tagline: 'Diagnosis & repair by certified appliance technician',
     filterGroup: 'repairs',
+    isPopular: true,
     includedTasks: [
       'Complete diagnostic of motor, drum, thermostat & PCB sensor',
       'Washing machine drum spinning or drainage issue fix',
@@ -465,71 +278,7 @@ export const professionalHomeServices: HomeServiceCard[] = [
   },
 
   // ==========================================
-  // 5. COOK / HOME MEAL PREPARATION
-  // ==========================================
-  {
-    id: 's-cook-meal',
-    title: 'Daily Home Meal Cook',
-    title_hi: 'दैनिक भोजन कुक',
-    categorySlug: 'cook',
-    categoryId: 'cat-cook',
-    subServiceName: 'Fresh home cooked meal',
-    image: 'https://images.unsplash.com/photo-1556910103-1c02745aae4d?w=600&auto=format&fit=crop&q=80',
-    startingPrice: 349,
-    duration_mins: 60,
-    tagline: 'Fresh breakfast, lunch, or dinner cooked right in your kitchen',
-    filterGroup: 'kitchen',
-    isPopular: true,
-    includedTasks: [
-      'Preparing 1 sabzi, 1 dal, fresh rotis/phulkas, and rice',
-      'Custom spice levels as per family preferences',
-      'Healthy home-style food preparation with clean hygiene',
-      'Kitchen platform wiped clean after cooking'
-    ],
-    excludedTasks: [
-      'Groceries and vegetables (customer to provide raw ingredients)',
-      'Deep dishwashing of multiple utensils outside cooking pots'
-    ],
-    includedTasks_hi: [
-      '1 सब्जी, दाल, ताज़ी रोटियां और चावल बनाना',
-      'परिवार की पसंद के अनुसार मसाले व तेल',
-      'किचन स्लैब की सफाई'
-    ],
-    excludedTasks_hi: [
-      'राशन व सब्जियां ग्राहक को देनी होंगी'
-    ]
-  },
-  {
-    id: 's-cook-party',
-    title: 'Party & Gathering Cook',
-    title_hi: 'पार्टी भोजन कुक (5-8 लोग)',
-    categorySlug: 'cook',
-    categoryId: 'cat-cook',
-    subServiceName: 'Special dishes for 5-8 guests',
-    image: 'https://images.unsplash.com/photo-1547592180-85f173990554?w=600&auto=format&fit=crop&q=80',
-    startingPrice: 899,
-    duration_mins: 120,
-    tagline: 'Multi-course festive meal for family get-togethers & guests',
-    filterGroup: 'kitchen',
-    includedTasks: [
-      '2 Special curries/gravies + Dal + Pulao/Biryani + Breads',
-      'Snacks / Starter preparation assistance',
-      'Hygienic and presentable meal preparation'
-    ],
-    excludedTasks: [
-      'Grocery raw materials (to be provided by host)',
-      'Table serving / catering staff'
-    ],
-    includedTasks_hi: [
-      'पार्टी के लिए 2 विशेष सब्जियां, दाल, पुलाव व रोटी'
-    ],
-    excludedTasks_hi: [
-      'सामग्री मेजबान द्वारा दी जाएगी'
-    ]
-  },
-
-  // ==========================================
-  // 6. MOVING HELP & TRANSPORT
+  // 4. MOVING HELP & TRANSPORT
   // ==========================================
   {
     id: 's-moving-truck',
@@ -543,7 +292,6 @@ export const professionalHomeServices: HomeServiceCard[] = [
     duration_mins: 60,
     tagline: 'Tata Ace / Champion vehicle for local furniture & luggage transport',
     filterGroup: 'repairs',
-    isPopular: true,
     includedTasks: [
       'Direct doorstep arrival of mini truck for point-to-point transit',
       'Transit within city zone for furniture, boxes, luggage',
@@ -616,6 +364,258 @@ export const professionalHomeServices: HomeServiceCard[] = [
     ],
     excludedTasks_hi: [
       'कार्टन बॉक्स का खर्च'
+    ]
+  },
+
+  // ==========================================
+  // 5. CLEANING & SPECIALTY SANITIZATION
+  // ==========================================
+  {
+    id: 's-bathroom',
+    title: 'Bathroom Deep Cleaning',
+    title_hi: 'बाथरूम की गहरी सफाई',
+    categorySlug: 'maid-helper',
+    categoryId: 'cat-maid',
+    subServiceName: 'Deep bathroom sanitization',
+    image: 'https://images.unsplash.com/photo-1584820927498-cfe5211fd8bf?w=600&auto=format&fit=crop&q=80',
+    startingPrice: 399,
+    duration_mins: 45,
+    tagline: 'Spotless tiles, commode, mirror and sink descaling',
+    filterGroup: 'cleaning',
+    includedTasks: [
+      'Toilet pot, commode rim & jet thorough scrubbing',
+      'Wall tile soap scum, scaling & yellow stain removal',
+      'Chrome tap, showerhead & fixtures descaling & shine',
+      'Floor scrubbing, drain clearing & pleasant scent spray'
+    ],
+    excludedTasks: [
+      'Underground drainage excavation or sewer line unclogging',
+      'Replacing broken tiles or plumbing pipe repair'
+    ],
+    includedTasks_hi: [
+      'टॉयलेट पॉट, सीट रिम और जेट की ब्रश से गहरी सफाई',
+      'दीवार की टाइल्स पर साबुन व पानी के जिद्दी दाग हटाना',
+      'नल, शॉवर और क्रोम फिटिंग्स से खारे पानी के निशान हटाना'
+    ],
+    excludedTasks_hi: [
+      'सीवर लाइन की खुदाई या टाइल्स बदलना'
+    ]
+  },
+  {
+    id: 's-kitchen-prep',
+    title: 'Kitchen Platform & Chimney Clean',
+    title_hi: 'किचन स्लैब व गैस चूल्हा सफाई',
+    categorySlug: 'maid-helper',
+    categoryId: 'cat-maid',
+    subServiceName: 'Degreasing cooking counter',
+    image: 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=600&auto=format&fit=crop&q=80',
+    startingPrice: 249,
+    duration_mins: 40,
+    tagline: 'Countertop degreasing, stove burner scrub & tile shine',
+    filterGroup: 'kitchen',
+    includedTasks: [
+      'Gas stove top, brass burners & drip tray degreasing',
+      'Granite kitchen platform & backsplash tile scrub',
+      'Kitchen sink scrubbing and drain strainer clearing',
+      'Wiping cabinet exterior door fronts'
+    ],
+    excludedTasks: [
+      'Opening motor chimney duct motor assembly',
+      'Pest control fumigation inside hollow cabinets'
+    ],
+    includedTasks_hi: [
+      'गैस चूल्हा, बर्नर और स्लैब से तेल-मसाले के दाग हटाना',
+      'किचन सिंक और जाली की गहरी सफाई'
+    ],
+    excludedTasks_hi: [
+      'चिमनी की मोटर खोलना'
+    ]
+  },
+  {
+    id: 's-fridge',
+    title: 'Refrigerator Deep Sanitization',
+    title_hi: 'फ्रिज की अंदरूनी सफाई',
+    categorySlug: 'maid-helper',
+    categoryId: 'cat-maid',
+    subServiceName: 'Food-safe fridge detailing',
+    image: 'https://images.unsplash.com/photo-1571175443880-49e1d25b2bc5?w=600&auto=format&fit=crop&q=80',
+    startingPrice: 299,
+    duration_mins: 40,
+    tagline: 'Shelves removal, odor removal & antibacterial wipe',
+    filterGroup: 'kitchen',
+    includedTasks: [
+      'Removing all shelves, vegetable crisper baskets & door racks',
+      'Warm soap wash of all trays and stain wipeout',
+      'Door rubber gasket fungal mildew wipe & deodorizing spray'
+    ],
+    excludedTasks: [
+      'Compressor cooling gas refill or electrical thermostat repair'
+    ],
+    includedTasks_hi: [
+      'फ्रिज की सभी ट्रे और बास्केट धोकर साफ करना',
+      'रबर गास्केट से फंगस हटाना व बदबू दूर करना'
+    ],
+    excludedTasks_hi: [
+      'गैस रिफिल या कंप्रेसर रिपेयर'
+    ]
+  },
+  {
+    id: 's-hourly',
+    title: 'Hourly House Helper',
+    title_hi: 'प्रति घंटा घरेलू सहायता',
+    categorySlug: 'maid-helper',
+    categoryId: 'cat-maid',
+    subServiceName: 'Emergency household helper',
+    image: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=600&auto=format&fit=crop&q=80',
+    startingPrice: 199,
+    duration_mins: 60,
+    tagline: 'On-demand helper for dusting, mopping & kitchen chores',
+    filterGroup: 'cleaning',
+    includedTasks: [
+      'Room tidying, dusting & organizing items',
+      'Floor sweeping and disinfectant mopping',
+      'Utensil dishwashing & kitchen platform clearing',
+      'Vegetable peeling, chopping & meal prep assistance'
+    ],
+    excludedTasks: [
+      'Moving heavy furniture (>15 kg) or high ladder work',
+      'Exterior balcony glass cleaning at unsafe heights',
+      'Full meal cooking for parties (book dedicated cook)'
+    ],
+    includedTasks_hi: [
+      'कमरे की व्यवस्था, डस्टिंग और सामान व्यवस्थित करना',
+      'झाड़ू लगाना और फर्श का फिनाइल पोछा',
+      'बर्तनों की धुलाई और किचन स्लैब की सफाई'
+    ],
+    excludedTasks_hi: [
+      'भारी फर्नीचर (15 किग्रा से अधिक) उठाना',
+      'ऊंचाई पर बाहरी खिड़कियों की सफाई'
+    ],
+    materialsNote: 'Customer to provide broom, mop, cleaning liquids & bucket.'
+  },
+  {
+    id: 's-sweeping',
+    title: 'Floor Sweeping & Mopping',
+    title_hi: 'झाड़ू और पोछा सेवा',
+    categorySlug: 'maid-helper',
+    categoryId: 'cat-maid',
+    subServiceName: 'Disinfectant floor care',
+    image: 'https://images.unsplash.com/photo-1527515637462-cff94eecc1ac?w=600&auto=format&fit=crop&q=80',
+    startingPrice: 149,
+    duration_mins: 35,
+    tagline: 'Corner-to-corner floor sweeping & fragrant phenyl mopping',
+    filterGroup: 'cleaning',
+    includedTasks: [
+      'Dry sweeping of all rooms, living area & balconies',
+      'Under-bed and sofa-edge dust bunny removal',
+      'Disinfectant germ-kill wet mopping of all hard floors',
+      'Waste paper bin emptying & trash bag tie-up'
+    ],
+    excludedTasks: [
+      'Industrial floor buffering machine grinding',
+      'Cement mortar paint scraping from floor tiles'
+    ],
+    includedTasks_hi: [
+      'सभी कमरों में अच्छी तरह झाड़ू लगाना',
+      'फिनाइल और कीटाणुनाशक से गीला पोछा लगाना'
+    ],
+    excludedTasks_hi: [
+      'मशीन से मार्बल घिसाई'
+    ]
+  },
+  {
+    id: 's-utensils',
+    title: 'Utensil Dishwashing & Sink Clean',
+    title_hi: 'बर्तन धुलाई और सिंक सफाई',
+    categorySlug: 'maid-helper',
+    categoryId: 'cat-maid',
+    subServiceName: 'Utensil washing & kitchen sink clearing',
+    image: '/images/utensils_3d.jpg',
+    startingPrice: 149,
+    duration_mins: 30,
+    tagline: 'Dish scrub, foam rinse, drying rack & sink hygiene',
+    filterGroup: 'kitchen',
+    includedTasks: [
+      'Scrubbing and washing all dirty utensils, pans & plates',
+      'Rinsing with clean water and neatly stacking in dish rack',
+      'Scrubbing kitchen sink basin, tap & drain food trap',
+      'Wiping water splash from sink platform'
+    ],
+    excludedTasks: [
+      'Chimney filter deep chemical degreasing (book Kitchen Deep Clean)',
+      'Washing more than 40 heavy industrial catering utensils'
+    ],
+    includedTasks_hi: [
+      'बर्तनों की साबुन व स्क्रबर से अच्छी धुलाई',
+      'पानी से धोकर बर्तनों को रैक में लगाना',
+      'सिंक और जाली की पूरी सफाई'
+    ],
+    excludedTasks_hi: [
+      'चिमनी की केमिकल सफाई'
+    ],
+    materialsNote: 'Customer to provide dishwash bar/liquid, scrubber and clean water.'
+  },
+
+  // ==========================================
+  // 6. COOK / HOME MEAL PREPARATION
+  // ==========================================
+  {
+    id: 's-cook-meal',
+    title: 'Daily Home Meal Cook',
+    title_hi: 'दैनिक भोजन कुक',
+    categorySlug: 'cook',
+    categoryId: 'cat-cook',
+    subServiceName: 'Fresh home cooked meal',
+    image: 'https://images.unsplash.com/photo-1556910103-1c02745aae4d?w=600&auto=format&fit=crop&q=80',
+    startingPrice: 349,
+    duration_mins: 60,
+    tagline: 'Fresh breakfast, lunch, or dinner cooked right in your kitchen',
+    filterGroup: 'kitchen',
+    includedTasks: [
+      'Preparing 1 sabzi, 1 dal, fresh rotis/phulkas, and rice',
+      'Custom spice levels as per family preferences',
+      'Healthy home-style food preparation with clean hygiene',
+      'Kitchen platform wiped clean after cooking'
+    ],
+    excludedTasks: [
+      'Groceries and vegetables (customer to provide raw ingredients)',
+      'Deep dishwashing of multiple utensils outside cooking pots'
+    ],
+    includedTasks_hi: [
+      '1 सब्जी, दाल, ताज़ी रोटियां और चावल बनाना',
+      'परिवार की पसंद के अनुसार मसाले व तेल',
+      'किचन स्लैब की सफाई'
+    ],
+    excludedTasks_hi: [
+      'राशन व सब्जियां ग्राहक को देनी होंगी'
+    ]
+  },
+  {
+    id: 's-cook-party',
+    title: 'Party & Gathering Cook',
+    title_hi: 'पार्टी भोजन कुक (5-8 लोग)',
+    categorySlug: 'cook',
+    categoryId: 'cat-cook',
+    subServiceName: 'Special dishes for 5-8 guests',
+    image: 'https://images.unsplash.com/photo-1547592180-85f173990554?w=600&auto=format&fit=crop&q=80',
+    startingPrice: 899,
+    duration_mins: 120,
+    tagline: 'Multi-course festive meal for family get-togethers & guests',
+    filterGroup: 'kitchen',
+    includedTasks: [
+      '2 Special curries/gravies + Dal + Pulao/Biryani + Breads',
+      'Snacks / Starter preparation assistance',
+      'Hygienic and presentable meal preparation'
+    ],
+    excludedTasks: [
+      'Grocery raw materials (to be provided by host)',
+      'Table serving / catering staff'
+    ],
+    includedTasks_hi: [
+      'पार्टी के लिए 2 विशेष सब्जियां, दाल, पुलाव व रोटी'
+    ],
+    excludedTasks_hi: [
+      'सामग्री मेजबान द्वारा दी जाएगी'
     ]
   }
 ];

@@ -47,7 +47,9 @@ interface CleanCustomerAppProps {
 interface CoreCategoryConfig {
   id: string;
   name: string;
+  name_hi: string;
   shortName: string;
+  shortName_hi: string;
   matchCatIds: string[];
   icon: React.ComponentType<{ className?: string }>;
   thumb: string;
@@ -55,52 +57,64 @@ interface CoreCategoryConfig {
 
 const CORE_CATEGORIES: CoreCategoryConfig[] = [
   {
-    id: 'cleaning',
-    name: 'Cleaning & Maid',
-    shortName: 'Cleaning',
-    matchCatIds: ['cat-maid', 'cat-deep-clean', 'cleaning'],
-    icon: Sparkles,
-    thumb: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=300&auto=format&fit=crop&q=80'
-  },
-  {
-    id: 'plumber',
-    name: 'Plumber',
-    shortName: 'Plumber',
-    matchCatIds: ['cat-plumber', 'plumber'],
-    icon: Wrench,
-    thumb: 'https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?w=300&auto=format&fit=crop&q=80'
-  },
-  {
     id: 'electrician',
     name: 'Electrician',
+    name_hi: 'इलेक्ट्रीशियन',
     shortName: 'Electrician',
+    shortName_hi: 'बिजली मिस्त्री',
     matchCatIds: ['cat-electrician', 'electrician'],
     icon: Zap,
     thumb: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=300&auto=format&fit=crop&q=80'
   },
   {
+    id: 'plumber',
+    name: 'Plumber',
+    name_hi: 'प्लंबर',
+    shortName: 'Plumber',
+    shortName_hi: 'प्लंबर',
+    matchCatIds: ['cat-plumber', 'plumber'],
+    icon: Wrench,
+    thumb: 'https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?w=300&auto=format&fit=crop&q=80'
+  },
+  {
     id: 'ac_appliances',
-    name: 'AC & Appliances',
-    shortName: 'AC Repair',
+    name: 'AC, Fridge & RO',
+    name_hi: 'AC, फ्रिज व RO',
+    shortName: 'AC & Fridge',
+    shortName_hi: 'AC व फ्रिज',
     matchCatIds: ['cat-ac-repair', 'cat-appliance', 'ac-repair'],
     icon: Wind,
-    thumb: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=300&auto=format&fit=crop&q=80'
+    thumb: 'https://images.unsplash.com/photo-1621905252507-b35492cc74b4?w=300&auto=format&fit=crop&q=80'
+  },
+  {
+    id: 'cleaning',
+    name: 'Cleaning & Help',
+    name_hi: 'सफाई सेवा',
+    shortName: 'Cleaning',
+    shortName_hi: 'सफाई',
+    matchCatIds: ['cat-maid', 'cat-deep-clean', 'cleaning'],
+    icon: Sparkles,
+    thumb: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=300&auto=format&fit=crop&q=80'
+  },
+  {
+    id: 'moving',
+    name: 'Moving & Tempo',
+    name_hi: 'शिफ्टिंग व टेम्पो',
+    shortName: 'Moving',
+    shortName_hi: 'शिफ्टिंग',
+    matchCatIds: ['cat-packers', 'cat-tempo', 'packers'],
+    icon: Truck,
+    thumb: 'https://images.unsplash.com/photo-1600518464441-9154a4dea21b?w=300&auto=format&fit=crop&q=80'
   },
   {
     id: 'cook',
     name: 'Home Cook',
+    name_hi: 'घरेलू रसोइया',
     shortName: 'Cook',
+    shortName_hi: 'रसोइया',
     matchCatIds: ['cat-cook', 'cook'],
     icon: Utensils,
     thumb: 'https://images.unsplash.com/photo-1556910103-1c02745aae4d?w=300&auto=format&fit=crop&q=80'
-  },
-  {
-    id: 'moving',
-    name: 'Moving & Shifting',
-    shortName: 'Moving',
-    matchCatIds: ['cat-packers', 'cat-tempo', 'packers'],
-    icon: Truck,
-    thumb: 'https://images.unsplash.com/photo-1600518464441-9154a4dea21b?w=300&auto=format&fit=crop&q=80'
   }
 ];
 
@@ -113,6 +127,22 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
   onSelectZone,
   onSwitchToPartnerPortal
 }) => {
+  const [lang, setLang] = useState<'en' | 'hi'>(() => {
+    try {
+      return localStorage.getItem('quickserve_lang') === 'hi' ? 'hi' : 'en';
+    } catch {
+      return 'en';
+    }
+  });
+  const isHi = lang === 'hi';
+  const toggleLang = () => {
+    const next = lang === 'en' ? 'hi' : 'en';
+    setLang(next);
+    try {
+      localStorage.setItem('quickserve_lang', next);
+    } catch {}
+  };
+
   const [activeTab, setActiveTab] = useState<'home' | 'orders' | 'profile'>('home');
   const [selectedCategoryKey, setSelectedCategoryKey] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -287,6 +317,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
       list = list.filter(
         (s) =>
           s.title.toLowerCase().includes(q) ||
+          s.title_hi.toLowerCase().includes(q) ||
           (s.subServiceName && s.subServiceName.toLowerCase().includes(q)) ||
           (s.tagline && s.tagline.toLowerCase().includes(q)) ||
           s.includedTasks.some((t) => t.toLowerCase().includes(q))
@@ -361,57 +392,59 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
     setTimeout(() => setSuccessToast(null), 4000);
   };
 
-  const handleCopyCoupon = (code: string) => {
-    playDoorbellChime();
-    try {
-      navigator.clipboard?.writeText(code);
-    } catch {}
-    setSuccessToast(`Coupon ${code} copied! Apply at checkout.`);
-    setTimeout(() => setSuccessToast(null), 2600);
-  };
-
   const handleShareInvite = async () => {
-    const shareText = `Book Plumbers, Electricians & Home Cleaning in 15 mins on QuickServe! Use code QUICK100 for 50% OFF: https://quickserve-3lhk.onrender.com`;
+    const shareText = isHi
+      ? 'QuickServe से भरोसेमंद इलेक्ट्रीशियन, प्लंबर और AC मिस्त्री बुक करें — 30 दिन की वारंटी और काम के बाद भुगतान: https://quickserve-3lhk.onrender.com'
+      : 'Book verified Electricians, Plumbers & AC Tech on QuickServe with 30-Day Warranty & Pay After Work: https://quickserve-3lhk.onrender.com';
     try {
       if (navigator.share) {
-        await navigator.share({ title: 'Earn ₹250 on QuickServe', text: shareText });
+        await navigator.share({ title: isHi ? 'दोस्त को रेफर करें और ₹50 पाएं' : 'Refer & Get ₹50 OFF on QuickServe', text: shareText });
         return;
       }
     } catch {}
     try {
       await navigator.clipboard.writeText(shareText);
-      setSuccessToast('Referral invite copied! Share to earn ₹250.');
+      setSuccessToast(isHi ? 'रेफरल लिंक कॉपी हो गया! दोस्त के पहले ऑर्डर पर ₹50 छूट पाएं।' : 'Invite copied! Get ₹50 OFF on your friend’s 1st completed job.');
       setTimeout(() => setSuccessToast(null), 2600);
     } catch {}
   };
 
-  // Reusable Swish-Style Compact Service Card
+  // Reusable Compact Service Card (Clean photo without food-style veg/non-veg dots)
   const renderSwishCard = (service: HomeServiceCard, compactHorizontal = true) => {
     const isWishlisted = wishlist.includes(service.id);
-    const demandLabel = service.isPopular ? 'High Demand' : 'Quick Arrival';
+    const displayTitle = isHi && service.title_hi ? service.title_hi : service.title;
+    const demandLabel = service.isPopular
+      ? isHi
+        ? 'ज़्यादा मांग'
+        : 'Most Booked'
+      : isHi
+      ? 'सेम-डे सेवा'
+      : 'Same-Day';
 
     return (
       <div
         key={service.id}
         onClick={() => handleOpenBooking(service)}
         className={`${
-          compactHorizontal ? 'w-[126px] sm:w-[170px] shrink-0 snap-start' : 'w-full'
+          compactHorizontal ? 'w-[128px] sm:w-[172px] shrink-0 snap-start' : 'w-full'
         } cursor-pointer group select-none`}
       >
         {/* Square Rounded Service Photo Container */}
         <div className="relative aspect-square w-full rounded-2xl overflow-hidden bg-slate-100 border border-slate-100 shadow-2xs">
           <img
             src={service.image}
-            alt={service.title}
+            alt={displayTitle}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             loading="lazy"
           />
 
-          {/* Top-left Bestseller Badge (Matches Swish Image 4) */}
+          {/* Top-left Popular Badge */}
           {service.isPopular && (
             <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-white/95 backdrop-blur-xs shadow-2xs flex items-center gap-0.5">
               <Star className="w-2.5 h-2.5 text-[#E11D48] fill-[#E11D48]" />
-              <span className="text-[9px] font-bold text-[#E11D48] leading-none">Bestseller</span>
+              <span className="text-[9px] font-bold text-[#E11D48] leading-none">
+                {isHi ? 'पसंदीदा' : 'Top Pick'}
+              </span>
             </div>
           )}
 
@@ -425,12 +458,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
             <Heart className={`w-3 h-3 ${isWishlisted ? 'fill-[#E11D48] text-[#E11D48]' : 'text-slate-500'}`} />
           </button>
 
-          {/* Bottom-left Service Verified Dot */}
-          <div className="absolute bottom-2 left-2 w-4 h-4 rounded bg-white/95 flex items-center justify-center shadow-2xs border border-pink-100">
-            <span className="w-2 h-2 rounded-full bg-[#E11D48]" />
-          </div>
-
-          {/* Bottom-right Overlapping Crisp White/Pink "Book v" Capsule (Matches Swish "Add v") */}
+          {/* Bottom-right Overlapping Crisp White/Pink "Book v" Capsule */}
           <button
             type="button"
             onClick={(e) => {
@@ -439,18 +467,18 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
             }}
             className="absolute bottom-1.5 right-1.5 px-2.5 py-1 bg-white hover:bg-pink-50 active:scale-95 text-[#E11D48] font-extrabold text-[11px] rounded-xl border border-pink-200 shadow-sm flex items-center gap-0.5 cursor-pointer transition-all"
           >
-            <span>Book</span>
+            <span>{isHi ? 'बुक' : 'Book'}</span>
             <ChevronDown className="w-3 h-3 stroke-[2.5]" />
           </button>
         </div>
 
-        {/* Clean Metadata Below Photo (Matches Swish Image 4 Typography) */}
+        {/* Clean Metadata Below Photo */}
         <div className="mt-1.5 px-0.5 space-y-0.5">
           <h4 className="text-[13px] font-bold text-slate-900 leading-tight line-clamp-1 group-hover:text-[#E11D48] transition-colors">
-            {service.title}
+            {displayTitle}
           </h4>
           <p className="text-[11px] font-medium text-slate-500 leading-tight">
-            {service.duration_mins} Mins
+            {service.duration_mins} {isHi ? 'मिनट' : 'Mins'}
           </p>
           <p className="text-[10.5px] font-bold text-[#DB2777] leading-tight">
             {demandLabel}
@@ -490,7 +518,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
             </div>
 
             <div className="max-w-5xl mx-auto px-4 pt-4 pb-2 space-y-3 relative z-10">
-              {/* Row 1: Delivery ETA + Location (Left) | Earn Pill + Profile Circle (Right) */}
+              {/* Row 1: Realistic Arrival SLA + Location (Left) | Lang + Refer Pill + Profile Circle (Right) */}
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
@@ -498,18 +526,18 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                   className="text-left min-w-0 flex-1 cursor-pointer group active:opacity-85 transition-opacity"
                 >
                   <p className="text-[20px] sm:text-2xl font-black tracking-tight leading-none text-slate-900 font-heading drop-shadow-[0_1px_1px_rgba(255,255,255,0.8)]">
-                    15 Minutes
+                    {isHi ? '30–45 मिनट' : '30–45 Mins'}
                   </p>
-                  <div className="mt-1 flex items-center gap-1 text-slate-800 text-xs font-bold max-w-[230px] sm:max-w-sm">
+                  <div className="mt-1 flex items-center gap-1 text-slate-800 text-xs font-bold max-w-[210px] sm:max-w-sm">
                     <Navigation className="w-3 h-3 text-[#E11D48] fill-[#E11D48]/20 shrink-0" />
                     <span className="truncate">
-                      {activeCityZone || 'Select your delivery location'}
+                      {activeCityZone || (isHi ? 'अपना पता चुनें' : 'Select your location')}
                     </span>
                     <ChevronDown className="w-3.5 h-3.5 shrink-0 text-slate-700" />
                   </div>
                 </button>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   {/* Desktop Orders & Partner Pills */}
                   <button
                     type="button"
@@ -517,7 +545,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                     className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/85 hover:bg-white border border-slate-200/80 text-slate-800 text-xs font-bold backdrop-blur-xs cursor-pointer transition-colors shadow-2xs"
                   >
                     <Package className="w-3.5 h-3.5 text-[#E11D48]" />
-                    <span>Orders</span>
+                    <span>{isHi ? 'ऑर्डर' : 'Orders'}</span>
                     {activeOrdersCount > 0 && (
                       <span className="px-1.5 py-0.2 rounded-full bg-[#E11D48] text-white text-[10px] font-black">
                         {activeOrdersCount}
@@ -531,25 +559,37 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                     className="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/85 hover:bg-white border border-slate-200/80 text-slate-800 text-xs font-bold backdrop-blur-xs cursor-pointer transition-colors shadow-2xs"
                   >
                     <Briefcase className="w-3.5 h-3.5 text-[#E11D48]" />
-                    <span>Partner</span>
+                    <span>{isHi ? 'पार्टनर' : 'Partner'}</span>
                   </button>
 
-                  {/* EARN ₹250+ Clean White Pill Badge with Pink Arrow */}
+                  {/* Compact Language Toggle (EN / हिं) */}
+                  <button
+                    type="button"
+                    onClick={toggleLang}
+                    className="px-2.5 py-1.5 rounded-full bg-white/95 border border-slate-200 text-slate-900 text-[11px] font-black shadow-xs active:scale-95 transition-transform cursor-pointer"
+                    title="Switch Language"
+                  >
+                    {isHi ? 'EN' : 'हिं'}
+                  </button>
+
+                  {/* Sustainable Refer ₹50 Pill Badge */}
                   <button
                     type="button"
                     onClick={handleShareInvite}
-                    className="flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full bg-white/95 border border-pink-100 text-slate-900 shadow-xs active:scale-95 transition-transform cursor-pointer"
+                    className="flex items-center gap-1 pl-2 pr-1 py-1 rounded-full bg-white/95 border border-pink-100 text-slate-900 shadow-xs active:scale-95 transition-transform cursor-pointer"
                   >
                     <div className="text-left leading-none">
-                      <span className="text-[8px] font-black uppercase text-[#E11D48] block">EARN +</span>
-                      <span className="text-[11px] font-black text-slate-900">₹250</span>
+                      <span className="text-[7.5px] font-black uppercase text-[#E11D48] block">
+                        {isHi ? 'रेफर' : 'REFER'}
+                      </span>
+                      <span className="text-[10.5px] font-black text-slate-900">₹50</span>
                     </div>
                     <span className="w-5 h-5 rounded-full bg-[#E11D48] text-white flex items-center justify-center">
                       <ChevronRight className="w-3 h-3 stroke-[3]" />
                     </span>
                   </button>
 
-                  {/* Circular Account Button Over Clouds (Matches Reference Screenshot) */}
+                  {/* Circular Account Button Over Clouds */}
                   <button
                     type="button"
                     onClick={() => navigateCustomer({ activeTab: 'profile' })}
@@ -566,7 +606,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                 </div>
               </div>
 
-              {/* Row 2: Crisp White Search Bar + Quick 15m Toggle + Compact New Badge Card */}
+              {/* Row 2: Crisp White Search Bar + Quick Same-Day Filter + Warranty Mini Tile */}
               <div className="flex items-stretch gap-2 pt-1">
                 <div className="flex-1 bg-white border border-slate-200/80 rounded-2xl shadow-xs flex items-center px-3 py-2.5 gap-2">
                   <Search className="w-4 h-4 text-[#E11D48] shrink-0 stroke-[2.5]" />
@@ -574,7 +614,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder='Search "Plumber, AC Repair"'
+                    placeholder={isHi ? 'खोजें "प्लंबर, पंखा, AC, नल"' : 'Search "Plumber, Electrician, AC"'}
                     className="flex-1 min-w-0 text-[13px] font-medium text-slate-900 placeholder-slate-400 bg-transparent focus:outline-none"
                   />
                   {searchQuery ? (
@@ -592,10 +632,10 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                         navigateCustomer({ quickFilter: quickFilter === '15m' ? 'all' : '15m' })
                       }
                       className="pl-2 border-l border-slate-200 flex items-center gap-1.5 shrink-0 cursor-pointer"
-                      title="Toggle 15-Min Instant Services"
+                      title="Toggle Same-Day Quick Jobs"
                     >
                       <span className="text-[10px] font-extrabold text-slate-700 leading-none">
-                        15M
+                        {isHi ? 'तेज़' : 'FAST'}
                       </span>
                       <span
                         className={`w-7 h-4 rounded-full p-0.5 flex items-center transition-colors ${
@@ -608,41 +648,43 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                   )}
                 </div>
 
-                {/* Compact "NEW ON QUICKSERVE" Mini Tile */}
+                {/* Compact "POPULAR REPAIRS" Mini Tile */}
                 <button
                   type="button"
-                  onClick={() => navigateCustomer({ selectedCategoryKey: 'ac_appliances' })}
-                  className="w-[82px] sm:w-[100px] rounded-2xl bg-gradient-to-br from-[#FFF1F5] to-[#FFE4EC] border border-pink-100 px-2 py-1.5 text-left flex flex-col justify-center shrink-0 shadow-xs active:scale-95 transition-transform cursor-pointer"
+                  onClick={() => navigateCustomer({ selectedCategoryKey: 'electrician' })}
+                  className="w-[86px] sm:w-[106px] rounded-2xl bg-gradient-to-br from-[#FFF1F5] to-[#FFE4EC] border border-pink-100 px-2 py-1.5 text-left flex flex-col justify-center shrink-0 shadow-xs active:scale-95 transition-transform cursor-pointer"
                 >
                   <span className="text-[8px] font-black uppercase text-[#9D174D] leading-tight">
-                    NEW ON<br />QUICKSERVE
+                    {isHi ? 'सीधी सेवा\n30-दिन वारंटी' : 'FIXED RATE\n30D WARRANTY'}
                   </span>
                   <span className="text-[10px] font-bold text-[#E11D48] mt-0.5 flex items-center gap-0.5 leading-none">
-                    AC Jet <ChevronRight className="w-2.5 h-2.5" />
+                    {isHi ? 'मिस्त्री' : 'Repairs'} <ChevronRight className="w-2.5 h-2.5" />
                   </span>
                 </button>
               </div>
 
-              {/* Row 3: Rounded Vibrant Hot Pink Offer Banner Card */}
+              {/* Row 3: Honest Anti-Bypass Warranty & Zero Visiting Fee Banner */}
               <div className="rounded-2xl bg-gradient-to-r from-[#EC4899] via-[#E11D48] to-[#DB2777] text-white px-4 py-3 text-center flex flex-col items-center shadow-md shadow-pink-500/15 relative overflow-hidden">
                 <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-white/10 pointer-events-none" />
                 <div className="inline-flex items-baseline gap-1.5 bg-slate-900/85 px-3 py-0.5 rounded-xl border border-white/15">
-                  <span className="text-base sm:text-lg font-black tracking-tight text-amber-300">
-                    50% OFF
+                  <span className="text-sm sm:text-base font-black tracking-tight text-amber-300">
+                    {isHi ? '30 दिन वारंटी' : '30-DAY WARRANTY'}
                   </span>
-                  <span className="text-xs sm:text-sm font-black tracking-wide text-white uppercase">
-                    UNLOCKED
+                  <span className="text-[11px] sm:text-xs font-black tracking-wide text-white uppercase">
+                    {isHi ? '• तय दाम' : '• FIXED RATES'}
                   </span>
                 </div>
                 <p className="text-[9.5px] font-bold tracking-wider uppercase text-white/95 mt-1">
-                  UP TO ₹100 OFF, ON BOOKINGS ABOVE ₹149
+                  {isHi
+                    ? 'काम के बाद भुगतान • कोई छुपा शुल्क नहीं'
+                    : 'ZERO ADVANCE • PAY AFTER SERVICE COMPLETION'}
                 </p>
                 <button
                   type="button"
-                  onClick={() => handleCopyCoupon('QUICK100')}
+                  onClick={() => navigateCustomer({ selectedCategoryKey: 'electrician' })}
                   className="mt-1.5 px-4 py-1 bg-white text-slate-900 text-[11px] font-extrabold rounded-full shadow-xs hover:bg-pink-50 active:scale-95 transition-all cursor-pointer"
                 >
-                  Use Code: QUICK100
+                  {isHi ? 'वेरीफाइड मिस्त्री बुक करें' : 'Book Verified Mistri'}
                 </button>
               </div>
             </div>
@@ -692,13 +734,19 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                     <div className="min-w-0">
                       <h2 className="text-base font-extrabold text-slate-900 truncate font-heading">
                         {searchQuery
-                          ? `Search: "${searchQuery}"`
+                          ? `${isHi ? 'खोज' : 'Search'}: "${searchQuery}"`
                           : selectedCategoryKey !== 'all'
-                          ? CORE_CATEGORIES.find((c) => c.id === selectedCategoryKey)?.name
-                          : 'Filtered Services'}
+                          ? isHi
+                            ? CORE_CATEGORIES.find((c) => c.id === selectedCategoryKey)?.name_hi
+                            : CORE_CATEGORIES.find((c) => c.id === selectedCategoryKey)?.name
+                          : isHi
+                          ? 'चुनिंदा सेवाएं'
+                          : 'Top Services'}
                       </h2>
                       <p className="text-[11px] text-slate-500">
-                        {filteredServices.length} verified services ready in 15 mins
+                        {isHi
+                          ? `${filteredServices.length} सत्यापित सेवाएं • 30–45 मिनट में आगमन`
+                          : `${filteredServices.length} verified services • 30–45 min arrival`}
                       </p>
                     </div>
                   </div>
@@ -708,23 +756,27 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                     onClick={() => resetToRootHome()}
                     className="text-xs font-bold text-[#E11D48] hover:underline shrink-0 cursor-pointer"
                   >
-                    Clear all
+                    {isHi ? 'हटाएं' : 'Clear all'}
                   </button>
                 </div>
 
                 {filteredServices.length === 0 ? (
                   <div className="py-12 px-4 text-center rounded-2xl bg-slate-50 border border-slate-100">
                     <Search className="w-7 h-7 text-pink-400 mx-auto mb-2" />
-                    <p className="text-sm font-bold text-slate-900">No matching services found</p>
+                    <p className="text-sm font-bold text-slate-900">
+                      {isHi ? 'कोई सेवा नहीं मिली' : 'No matching services found'}
+                    </p>
                     <p className="text-xs text-slate-500 mt-1">
-                      Try searching plumber, cleaning, electrician or AC repair.
+                      {isHi
+                        ? 'प्लंबर, इलेक्ट्रीशियन, AC या सफाई खोजें।'
+                        : 'Try searching plumber, electrician, AC repair or cleaning.'}
                     </p>
                     <button
                       type="button"
                       onClick={() => resetToRootHome()}
                       className="mt-4 px-4 py-2 bg-[#E11D48] text-white text-xs font-bold rounded-xl cursor-pointer"
                     >
-                      Back to All Services
+                      {isHi ? 'सभी सेवाएं देखें' : 'Back to All Services'}
                     </button>
                   </div>
                 ) : (
@@ -734,23 +786,23 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                 )}
               </div>
             ) : (
-              /* DEFAULT SWISH HOME FEED */
+              /* DEFAULT BEGUSARAI-READY HOME FEED (Repairs & Local Trades First) */
               <>
-                {/* SECTION 1: Top Picks For You ♡ (Swish Image 4 Top Row) */}
+                {/* SECTION 1: Most Booked Repairs (Electrician, Plumber & AC first) */}
                 <section className="space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
                       <img
                         src={CORE_CATEGORIES[0].thumb}
-                        alt="Top Picks"
+                        alt="Top Repairs"
                         className="w-9 h-9 rounded-xl object-cover border border-pink-100 shrink-0"
                       />
                       <div>
                         <h2 className="text-[15px] font-black text-slate-900 leading-tight font-heading">
-                          Fast Home Services
+                          {isHi ? 'सबसे ज़्यादा बुक सेवाएं' : 'Fast Home Repairs'}
                         </h2>
                         <p className="text-[11px] font-medium text-slate-500 leading-tight">
-                          Top picks for you &hearts;
+                          {isHi ? 'बिजली, नल और AC के भरोसेमंद मिस्त्री' : 'Plumber, Electrician & AC experts'}
                         </p>
                       </div>
                     </div>
@@ -760,7 +812,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                       onClick={() => navigateCustomer({ quickFilter: 'top_rated' })}
                       className="text-xs font-bold text-[#E11D48] hover:text-[#BE123C] flex items-center gap-0.5 cursor-pointer"
                     >
-                      <span>View all</span>
+                      <span>{isHi ? 'सभी देखें' : 'View all'}</span>
                       <ChevronRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -770,7 +822,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                   </div>
                 </section>
 
-                {/* MID REFERRAL BANNER (Swish Image 4 Pink Edition) */}
+                {/* MID REFERRAL BANNER (Sustainable ₹50 Credit after friend's 1st job) */}
                 <button
                   type="button"
                   onClick={handleShareInvite}
@@ -782,22 +834,25 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                     </div>
                     <div className="min-w-0">
                       <p className="text-[13px] font-black text-[#9D174D] leading-tight">
-                        GET ₹250 + <span className="text-[#E11D48]">FREE Service Credit</span>
+                        {isHi ? 'दोस्त को जोड़ें और ' : 'Refer & Get '}
+                        <span className="text-[#E11D48]">
+                          {isHi ? '₹50 छूट पाएं' : '₹50 Service Credit'}
+                        </span>
                       </p>
                       <p className="text-[11px] font-medium text-slate-600 mt-0.5">
-                        Invite your friends
+                        {isHi ? 'दोस्त के पहले पूरे ऑर्डर पर मिलता है' : "Credited on friend's 1st completed job"}
                       </p>
                     </div>
                   </div>
                   <span className="text-2xl font-black text-[#EC4899]/15 select-none pointer-events-none hidden xs:block">
-                    ₹250
+                    ₹50
                   </span>
                   <span className="w-7 h-7 rounded-full bg-[#E11D48] text-white flex items-center justify-center shrink-0 z-10 shadow-xs">
                     <ChevronRight className="w-4 h-4" />
                   </span>
                 </button>
 
-                {/* SECTION 2: Home Repairs (Plumber, Electrician & AC) */}
+                {/* SECTION 2: Plumber, Electrician & AC/Appliances */}
                 <section className="space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
@@ -808,10 +863,10 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                       />
                       <div>
                         <h2 className="text-[15px] font-black text-slate-900 leading-tight font-heading">
-                          Repairs &amp; Installations
+                          {isHi ? 'नल, बिजली और अप्लायंस' : 'Repairs & Installations'}
                         </h2>
                         <p className="text-[11px] font-medium text-slate-500 leading-tight">
-                          Plumber, Electrician &amp; AC tech
+                          {isHi ? '30 दिन की वारंटी और फिक्स रेट कार्ड' : '30-Day Rework Warranty • Fixed Rates'}
                         </p>
                       </div>
                     </div>
@@ -821,7 +876,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                       onClick={() => navigateCustomer({ selectedCategoryKey: 'plumber' })}
                       className="text-xs font-bold text-[#E11D48] hover:text-[#BE123C] flex items-center gap-0.5 cursor-pointer"
                     >
-                      <span>View all</span>
+                      <span>{isHi ? 'सभी देखें' : 'View all'}</span>
                       <ChevronRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -831,21 +886,21 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                   </div>
                 </section>
 
-                {/* SECTION 3: Cleaning & Home Cook */}
+                {/* SECTION 3: Cleaning & Kitchen Help */}
                 <section className="space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
                       <img
-                        src={CORE_CATEGORIES[4].thumb}
+                        src={CORE_CATEGORIES[3].thumb}
                         alt="Cleaning and Cook"
                         className="w-9 h-9 rounded-xl object-cover border border-pink-100 shrink-0"
                       />
                       <div>
                         <h2 className="text-[15px] font-black text-slate-900 leading-tight font-heading">
-                          Cleaning &amp; Kitchen Help
+                          {isHi ? 'बाथरूम, फ्रिज व किचन सफाई' : 'Deep Cleaning & Kitchen Help'}
                         </h2>
                         <p className="text-[11px] font-medium text-slate-500 leading-tight">
-                          Spotless home &amp; daily cook
+                          {isHi ? 'जरूरत पर गहरी सफाई और कुक' : 'Deep bathroom, fridge & home cook'}
                         </p>
                       </div>
                     </div>
@@ -855,7 +910,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                       onClick={() => navigateCustomer({ selectedCategoryKey: 'cleaning' })}
                       className="text-xs font-bold text-[#E11D48] hover:text-[#BE123C] flex items-center gap-0.5 cursor-pointer"
                     >
-                      <span>View all</span>
+                      <span>{isHi ? 'सभी देखें' : 'View all'}</span>
                       <ChevronRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -868,7 +923,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                 {/* SECTION 4: Swish-Style Circular Category Strip */}
                 <section className="space-y-2.5 pt-1">
                   <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-                    Explore Categories
+                    {isHi ? 'सभी श्रेणियां देखें' : 'Explore Categories'}
                   </h3>
                   <div className="flex gap-4 overflow-x-auto no-scrollbar pb-1">
                     {CORE_CATEGORIES.map((cat) => (
@@ -881,23 +936,27 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                         <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-pink-100 group-hover:border-[#E11D48] shadow-xs transition-colors">
                           <img
                             src={cat.thumb}
-                            alt={cat.name}
+                            alt={isHi ? cat.name_hi : cat.name}
                             className="w-full h-full object-cover"
                             loading="lazy"
                           />
                         </div>
                         <span className="text-[11px] font-bold text-slate-800 group-hover:text-[#E11D48]">
-                          {cat.shortName}
+                          {isHi ? cat.shortName_hi : cat.shortName}
                         </span>
                       </button>
                     ))}
                   </div>
                 </section>
 
-                {/* Subtle Safety Assurance Line */}
-                <div className="pt-2 pb-1 flex items-center justify-center gap-2 text-[11px] font-semibold text-slate-400">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#E11D48]" />
-                  <span>100% Aadhaar Verified Pros &bull; Pay After Service</span>
+                {/* Safety & Anti-Bypass Warranty Assurance Line */}
+                <div className="pt-2 pb-1 flex items-center justify-center gap-2 text-[11px] font-semibold text-slate-500 text-center">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#E11D48] shrink-0" />
+                  <span>
+                    {isHi
+                      ? '30 दिन वारंटी • आधार वेरीफाइड कारीगर • काम के बाद भुगतान'
+                      : '30-Day Rework Warranty • Aadhaar Verified Pros • Pay After Service'}
+                  </span>
                 </div>
               </>
             )}
@@ -951,7 +1010,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
           }`}
         >
           <Home className={`w-5 h-5 ${activeTab === 'home' && selectedCategoryKey === 'all' ? 'stroke-[2.5]' : ''}`} />
-          <span className="text-[10px] mt-0.5 leading-none">Home</span>
+          <span className="text-[10px] mt-0.5 leading-none">{isHi ? 'होम' : 'Home'}</span>
         </button>
 
         {/* Tab 2: Categories */}
@@ -965,7 +1024,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
           }`}
         >
           <LayoutGrid className="w-5 h-5" />
-          <span className="text-[10px] mt-0.5 leading-none">Categories</span>
+          <span className="text-[10px] mt-0.5 leading-none">{isHi ? 'श्रेणियां' : 'Categories'}</span>
         </button>
 
         {/* Tab 3: Partner */}
@@ -975,7 +1034,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
           className="flex-1 flex flex-col items-center justify-center h-full py-1 rounded-xl text-slate-500 hover:text-[#E11D48] font-medium transition-all active:scale-90 cursor-pointer"
         >
           <Briefcase className="w-5 h-5" />
-          <span className="text-[10px] mt-0.5 leading-none">Partner</span>
+          <span className="text-[10px] mt-0.5 leading-none">{isHi ? 'पार्टनर' : 'Partner'}</span>
         </button>
 
         {/* Tab 4: My Orders */}
@@ -996,7 +1055,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
               </span>
             )}
           </div>
-          <span className="text-[10px] mt-0.5 leading-none">My Orders</span>
+          <span className="text-[10px] mt-0.5 leading-none">{isHi ? 'मेरे ऑर्डर' : 'My Orders'}</span>
         </button>
 
         {/* Tab 5: Profile */}
@@ -1010,12 +1069,12 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
           }`}
         >
           <User className={`w-5 h-5 ${activeTab === 'profile' ? 'stroke-[2.5]' : ''}`} />
-          <span className="text-[10px] mt-0.5 leading-none">Profile</span>
+          <span className="text-[10px] mt-0.5 leading-none">{isHi ? 'प्रोफाइल' : 'Profile'}</span>
         </button>
       </nav>
 
       {/* ================================================================= */}
-      {/* SERVICES MENU BOTTOM SHEET (Opened by Floating Services Pill)     */}
+      {/* SERVICES MENU BOTTOM SHEET (Opened by Categories Tab)             */}
       {/* ================================================================= */}
       {isMenuSheetOpen && (
         <div
@@ -1029,9 +1088,13 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-base font-black text-slate-900 font-heading">
-                  QuickServe Categories
+                  {isHi ? 'QuickServe श्रेणियां' : 'QuickServe Categories'}
                 </h3>
-                <p className="text-xs text-slate-500">Pick a category for 15-minute doorstep arrival</p>
+                <p className="text-xs text-slate-500">
+                  {isHi
+                    ? '30–45 मिनट में घर पर सेवा के लिए श्रेणी चुनें'
+                    : 'Pick a service for 30–45 min doorstep arrival'}
+                </p>
               </div>
               <button
                 type="button"
@@ -1058,7 +1121,9 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                     <span className="w-9 h-9 rounded-xl bg-pink-50 text-[#E11D48] flex items-center justify-center shrink-0">
                       <Icon className="w-4 h-4" />
                     </span>
-                    <span className="text-xs font-bold text-slate-900 leading-tight">{cat.name}</span>
+                    <span className="text-xs font-bold text-slate-900 leading-tight">
+                      {isHi ? cat.name_hi : cat.name}
+                    </span>
                   </button>
                 );
               })}
@@ -1074,7 +1139,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                 className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Package className="w-4 h-4 text-[#E11D48]" />
-                <span>My Orders</span>
+                <span>{isHi ? 'मेरे ऑर्डर' : 'My Orders'}</span>
               </button>
               <button
                 type="button"
@@ -1085,7 +1150,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
                 className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Briefcase className="w-4 h-4 text-pink-300" />
-                <span>Partner Hub</span>
+                <span>{isHi ? 'पार्टनर हब' : 'Partner Hub'}</span>
               </button>
             </div>
           </div>
@@ -1108,6 +1173,7 @@ export const CleanCustomerApp: React.FC<CleanCustomerAppProps> = ({
           service={bookingService}
           currentUser={currentUser}
           activeCityZone={activeCityZone}
+          lang={lang}
           onClose={() => setBookingService(null)}
           onSuccess={handleBookingPlaced}
           onOpenLocationModal={() => {
